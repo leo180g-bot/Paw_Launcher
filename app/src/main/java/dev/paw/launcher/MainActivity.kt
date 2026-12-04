@@ -581,6 +581,7 @@ class MainActivity : Activity() {
         Bing.onChanged = bingChanged
         Bing.refresh(applicationContext, prefs)
         ui.post { updateBadge() } // after layout, so the icon has its size
+        checkUpdate(force = false)
         if (allAppsRequested) {
             intent.removeExtra(Remap.OPEN_ALL_APPS) // consume only after initialization and any theme recreation
             intent.removeExtra(Remap.OPEN_RECENT_APPS)
@@ -5591,10 +5592,36 @@ class MainActivity : Activity() {
 
     private fun myVersion() = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
 
-    /** Updates deshabilitadas: Paw Launcher se actualiza solo desde este proyecto. */
-    private fun availableUpdate(): String? = null
+    /** The newer version a check found, if any (null again once it's installed). */
+    private fun availableUpdate() = prefs.getString("upd_ver", null)?.takeIf { newerVersion(it, myVersion()) }
 
-    private fun checkUpdate(force: Boolean) { }
+    private fun checkUpdate(force: Boolean) {
+        if (checking || !force && System.currentTimeMillis() - prefs.getLong("upd_time", 0) < 24 * 3600_000L) return
+        checking = true
+        if (force) renderSettings(R.string.updates)
+        io.execute {
+            val latest = try {
+                getJson("https://api.github.com/repos/$REPO/releases/latest").getString("tag_name").removePrefix("v")
+            } catch (e: Exception) {
+                android.util.Log.w("Paw", "update check failed ($e)")
+                null
+            }
+            if (latest != null) prefs.edit().putString("upd_ver", latest).putLong("upd_time", System.currentTimeMillis()).apply()
+            ui.post {
+                if (isDestroyed) return@post
+                checking = false
+                val ver = availableUpdate()
+                if (ver != null && (force || prefs.getString("upd_told", null) != ver)) {
+                    prefs.edit().putString("upd_told", ver).apply()
+                    if (!force) toast(getString(R.string.update_available_toast, ver), long = true)
+                } else if (force) {
+                    toast(if (latest == null) getString(R.string.update_check_failed) else getString(R.string.up_to_date_toast))
+                }
+                updateBadge()
+                if (settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.updates)
+            }
+        }
+    }
 
     private var transferringSettings = false
 
@@ -5733,7 +5760,7 @@ class MainActivity : Activity() {
         io.execute {
             val ok = try {
                 apk.delete()
-                openStream("https://github.com/$REPO/releases/download/v$ver/Plume.apk").use { input ->
+                openStream("https://github.com/$REPO/releases/download/v$ver/$RELEASE_APK").use { input ->
                     apk.outputStream().use { input.copyTo(it) }
                 }
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -5744,7 +5771,7 @@ class MainActivity : Activity() {
                 installer.openSession(id).use { session ->
                     try {
                         apk.inputStream().use { input ->
-                            session.openWrite("Plume.apk", 0, apk.length()).use { out ->
+                            session.openWrite(RELEASE_APK, 0, apk.length()).use { out ->
                                 input.copyTo(out)
                                 session.fsync(out)
                             }
@@ -6945,7 +6972,7 @@ class MainActivity : Activity() {
         const val RIM_TOP_LIT = 0x66FFFFFF // white 40%
         const val RIM_SIDE_LIT = 0x44FFFFFF
         const val PANEL_EDGE = 0x0FFFFFFF // white 6%, the settings panel's left edge
-        const val HELP_URL = "https://github.com/aradhyas8/Plume_Launcher#home-button-on-android-13-and-newer"
+        const val HELP_URL = "https://github.com/leo180g-bot/Paw_Launcher#home-button-on-android-13-and-newer"
         const val TOGGLE_ON = "\u0000on" // row values drawn as a switch instead of text
         const val TOGGLE_OFF = "\u0000off"
         const val BANNER_DIM = 0.3f // black laid over a colour banner at rest, so the selected one stands out
@@ -6975,7 +7002,8 @@ class MainActivity : Activity() {
             60 to R.string.every_60, 1440 to R.string.every_1440,
         )
         const val CHOSEN = "✓"
-        const val REPO = "aradhyas8/Plume_Launcher"
+        const val REPO = "leo180g-bot/Paw_Launcher"
+        const val RELEASE_APK = "Paw_Launcher.apk"
         const val UPDATE_STATUS = "dev.paw.launcher.UPDATE_STATUS"
         const val WRITE_EPG ="com.android.providers.tv.permission.WRITE_EPG_DATA"
         const val TV_SETTINGS = "com.android.tv.settings"
@@ -7010,7 +7038,7 @@ class MainActivity : Activity() {
         )
         const val FIRST_WALLPAPER = "res:Paw 1"
         const val PAW_ROTATE = "paw:rotate"
-        const val PACK_URL = "https://raw.githubusercontent.com/aradhyas8/Plume_Launcher/main/wallpapers/"
+        const val PACK_URL = "https://raw.githubusercontent.com/leo180g-bot/Paw_Launcher/main/wallpapers/"
         val PIN_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
