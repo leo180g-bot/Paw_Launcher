@@ -52,6 +52,11 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - Top icons use a smaller, lighter shadow over wallpapers.
 - Continue Watching shows Watch Next on Philips TVs with Android 12. Before, the row stayed empty (#265).
 
+## 1.7.2
+
+- Paw Launcher: actualizaciones publicadas desde el repositorio de GitHub (leo180g-bot/Paw_Launcher).
+- Ajustes de protector de pantalla (sonido/volumen, inicio mínimo 1 minuto) y opciones de rotación de wallpapers Paw.
+
 ## 1.7.1
 
 - **Photo of the day fix.** Plume no longer closes when you select **Photo of the day** before the photo downloads.
