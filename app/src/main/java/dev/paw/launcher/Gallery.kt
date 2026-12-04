@@ -54,7 +54,7 @@ internal fun paintingsReady(c: Context) = PAINTING_FILES.all { File(paintingsDir
  * The Gallery screensaver. Picked in launcher settings, which also restore the previous one when it's off.
  * Shows the paintings, a folder of your photos when one is chosen there ("ss_folder"), or the downloaded
  * Aerial Views scenes when "ss_folder" is [AERIAL_SCREENSAVER].
- * ◀ ▶ step through the pictures; any other key leaves to the launcher's home screen.
+ * ◀ ▶ step through the pictures; any other input dismisses the screensaver and returns to the previous app.
  */
 class GalleryDream : DreamService() {
     private lateinit var playback: GalleryPlayback
@@ -72,11 +72,20 @@ class GalleryDream : DreamService() {
             if (e.action == KeyEvent.ACTION_DOWN) playback.step(if (e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
             return true
         }
-        if (e.action == KeyEvent.ACTION_UP) {
-            startActivity(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            finish()
-        }
+        if (e.action == KeyEvent.ACTION_UP) finish()
         return true
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.action == android.view.MotionEvent.ACTION_UP) finish()
+        return true
+    }
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        // Ignore hover/move noise; dismiss on click/scroll button actions.
+        val a = event.actionMasked
+        if (a == android.view.MotionEvent.ACTION_BUTTON_PRESS || a == android.view.MotionEvent.ACTION_SCROLL) finish()
+        return super.dispatchGenericMotionEvent(event)
     }
 
     override fun onDetachedFromWindow() {
