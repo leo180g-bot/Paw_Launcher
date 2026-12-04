@@ -3102,6 +3102,8 @@ class MainActivity : Activity() {
             Triple(R.string.lock_layout, rows[R.string.lock_layout]!!, RowStyle(R.drawable.ms_lock, help = getString(R.string.lock_note))) +
             Triple(R.string.backup, page(getString(R.string.backup), "›") { showBackup() },
                 RowStyle(R.drawable.ms_folder, help = getString(R.string.help_backup))) +
+            Triple(R.string.updates, page(getString(R.string.updates), "›") { showUpdates() },
+                RowStyle(R.drawable.ms_system_update, myVersion(), help = getString(R.string.help_updates))) +
             listOfNotNull(if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) null
                 else Triple(R.string.preview_home_setup, page(getString(R.string.preview_home_setup)) { closeLauncherSettings(); previewHomeSetup() },
                     RowStyle(R.drawable.ms_code)))
@@ -5730,7 +5732,7 @@ class MainActivity : Activity() {
         showPage(getString(R.string.whats_new_title, myVersion()), listOf(
             if (ver != null) page(getString(R.string.install_update, ver)) { installUpdate(ver) }
             else page(getString(R.string.check_updates)) { checkUpdate(force = true) },
-        ), back = { renderSettings(R.string.updates) })
+        ), back = { openLauncherSettings(R.string.updates) })
         // Focusable, lit on focus, so Down walks through notes longer than the panel and it scrolls along.
         getString(R.string.whats_new).split('\n').forEach {
             if (it.startsWith("#")) {
