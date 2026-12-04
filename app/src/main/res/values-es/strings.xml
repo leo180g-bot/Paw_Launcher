@@ -88,6 +88,10 @@
     <string name="screensaver">Salvapantallas</string>
     <string name="downloading_gallery">Descargando Galería…</string>
     <string name="gallery">Galería</string>
+    <string name="download_screensaver_videos">Descargar videos del protector</string>
+    <string name="download_screensaver_videos_desc">Descarga los videos Paw del protector desde el repositorio</string>
+    <string name="screensaver_videos_ready">Videos del protector descargados</string>
+    <string name="screensaver_videos_failed">No se pudieron descargar los videos del protector</string>
     <string name="test_screensaver">Vista previa</string>
     <string name="screensaver_sound">Sonido</string>
     <string name="screensaver_volume">Volumen</string>

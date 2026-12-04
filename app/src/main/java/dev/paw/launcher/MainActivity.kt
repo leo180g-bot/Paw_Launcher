@@ -2967,6 +2967,7 @@ class MainActivity : Activity() {
                 aerialScreensaverOn() -> getString(R.string.aerial_views)
                 else -> photoScreensaver()?.let { wallpaperName(it) } ?: getString(R.string.gallery)
             }) { pickScreensaver() },
+            R.string.download_screensaver_videos to Triple(getString(R.string.download_screensaver_videos), "") { downloadScreensaverVideos() },
             R.string.test_screensaver to Triple(getString(R.string.test_screensaver), "") { testScreensaver() },
             R.string.screensaver_timing to Triple(getString(R.string.screensaver_timing), screensaverDelayName()) { pickScreensaverDelay() },
             R.string.screensaver_sound to Triple(getString(R.string.screensaver_sound), toggle(prefs.getBoolean("ss_sound", false))) {
@@ -3031,7 +3032,7 @@ class MainActivity : Activity() {
             Triple(R.string.section_clock_weather, if (weather == "off") on(false) else "${rows[R.string.weather_units]!!.second} · ${prefs.getString("geo_city", null) ?: rows[R.string.weather_location]!!.second}",
                 listOf(R.string.clock_style, R.string.clock_size, R.string.date_format, R.string.time_format,
                     R.string.weather, R.string.weather_units, R.string.weather_location)),
-            Triple(R.string.section_screensaver, rows[R.string.screensaver]!!.second, listOf(R.string.screensaver, R.string.test_screensaver, R.string.screensaver_timing, R.string.screensaver_sound, R.string.screensaver_volume)),
+            Triple(R.string.section_screensaver, rows[R.string.screensaver]!!.second, listOf(R.string.screensaver, R.string.download_screensaver_videos, R.string.test_screensaver, R.string.screensaver_timing, R.string.screensaver_sound, R.string.screensaver_volume)),
             // Home app is Android TV's own way (Google TV and Fire OS keep their home); Fire OS never passes keys to us, so no smooth volume there.
             Triple(R.string.section_remote_home, if (homeSetUp()) getString(R.string.home_button) else on(false),
                 listOfNotNull(R.string.home_button, R.string.default_launcher.takeIf { !googleTv() && !fireTv() }, R.string.smooth_volume.takeIf { !fireTv() },
@@ -5528,6 +5529,43 @@ class MainActivity : Activity() {
     }
 
     @Volatile private var downloading = false
+
+    /** Downloads Paw screensaver MP4s from the repo into the app's external screensaver folder. */
+    private fun downloadScreensaverVideos() {
+        if (downloading) return
+        downloading = true
+        toast(getString(R.string.download_screensaver_videos))
+        Thread {
+            val dir = getExternalFilesDir("screensaver") ?: File(filesDir, "screensaver")
+            val part = File(dir.path + ".part").apply { deleteRecursively(); mkdirs() }
+            val ok = try {
+                val entries = org.json.JSONArray(openStream("https://api.github.com/repos/$REPO/contents/screensaver?ref=main").use { it.readBytes().decodeToString() })
+                val files = (0 until entries.length()).mapNotNull { i ->
+                    val o = entries.getJSONObject(i)
+                    val name = o.optString("name")
+                    if (o.optString("type") == "file" && name.endsWith(".mp4", true)) name else null
+                }.sorted()
+                require(files.isNotEmpty()) { "no screensaver videos" }
+                val base = "https://raw.githubusercontent.com/$REPO/main/screensaver/"
+                for (f in files) openStream(base + f).use { input ->
+                    File(part, f).outputStream().use { input.copyTo(it) }
+                }
+                dir.deleteRecursively()
+                part.renameTo(dir)
+                true
+            } catch (e: Exception) {
+                android.util.Log.w("Paw", "screensaver download failed ($e)")
+                part.deleteRecursively()
+                false
+            }
+            ui.post {
+                if (isDestroyed) return@post
+                downloading = false
+                toast(getString(if (ok) R.string.screensaver_videos_ready else R.string.screensaver_videos_failed), long = !ok)
+                if (settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.screensaver)
+            }
+        }.start()
+    }
 
     /**
      * Fetches the Gallery paintings into a temporary folder and only swaps it in once every file arrived,
