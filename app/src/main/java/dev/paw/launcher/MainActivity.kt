@@ -3010,6 +3010,14 @@ class MainActivity : Activity() {
                 renderSettings(R.string.soccer_matches)
             },
             R.string.soccer_leagues to Triple(getString(R.string.soccer_leagues), soccerLeaguesSummary()) { pickSoccerLeagues() },
+            R.string.soccer_source to Triple(getString(R.string.soccer_source), getString(if (prefs.getString("soccer_source","thesportsdb")=="google") R.string.soccer_source_google else R.string.soccer_source_thesportsdb)) {
+                val next = if (prefs.getString("soccer_source","thesportsdb")=="google") "thesportsdb" else "google"
+                prefs.edit().putString("soccer_source", next).remove("soccer_cache").remove("soccer_cache_for").remove("soccer_time").apply()
+                ui.removeCallbacks(soccerTick); ui.post(soccerTick)
+                renderSettings(R.string.soccer_source)
+            },
+            R.string.soccer_text_color to Triple(getString(R.string.soccer_text_color), soccerColorName()) { pickSoccerColor() },
+            R.string.soccer_text_size to Triple(getString(R.string.soccer_text_size), soccerSizeName()) { pickSoccerTextSize() },
             R.string.screensaver to Triple(getString(R.string.screensaver), when {
                 downloading -> getString(R.string.downloading_gallery)
                 !galleryOn() -> screensaverName()
@@ -3083,7 +3091,11 @@ class MainActivity : Activity() {
                     R.string.weather, R.string.weather_units, R.string.weather_location, R.string.weather_extended,
                     R.string.world_clock, R.string.timer,
                     R.string.news_headlines, R.string.news_sources,
-                    R.string.soccer_matches, R.string.soccer_leagues.takeIf { prefs.getBoolean("show_soccer", false) })),
+                    R.string.soccer_matches,
+                    R.string.soccer_leagues.takeIf { prefs.getBoolean("show_soccer", false) },
+                    R.string.soccer_source.takeIf { prefs.getBoolean("show_soccer", false) },
+                    R.string.soccer_text_color.takeIf { prefs.getBoolean("show_soccer", false) },
+                    R.string.soccer_text_size.takeIf { prefs.getBoolean("show_soccer", false) })),
             Triple(R.string.section_screensaver, rows[R.string.screensaver]!!.second, listOf(R.string.screensaver, R.string.download_screensaver_videos, R.string.test_screensaver, R.string.screensaver_timing, R.string.screensaver_sound, R.string.screensaver_volume)),
             // Home app is Android TV's own way (Google TV and Fire OS keep their home); Fire OS never passes keys to us, so no smooth volume there.
             Triple(R.string.section_remote_home, if (homeSetUp()) getString(R.string.home_button) else on(false),
@@ -6111,6 +6123,7 @@ class MainActivity : Activity() {
     private val newsTick = object : Runnable {
         override fun run() {
             rotateNews()
+            if (prefs.getBoolean("show_soccer", false) && prefs.getString("soccer_source","thesportsdb") == "google") showSoccer()
             ui.postDelayed(this, 8000L)
         }
     }
@@ -6335,32 +6348,70 @@ class MainActivity : Activity() {
             return
         }
         val leagues = Soccer.decode(prefs.getString("soccer_leagues", null))
-        val cacheKey = Soccer.encode(leagues)
+        val source = prefs.getString("soccer_source", "thesportsdb") ?: "thesportsdb"
+        val cacheKey = source + "|" + Soccer.encode(leagues)
         val last = prefs.getString("soccer_cache_for", null)
         val age = System.currentTimeMillis() - prefs.getLong("soccer_time", 0)
-        if (cacheKey == last && age < 30 * 60_000L && !prefs.getString("soccer_cache", null).isNullOrEmpty()) {
+        if (cacheKey == last && age < 30 * 60_000L && (!prefs.getString("soccer_cache", null).isNullOrEmpty() || !prefs.getString("soccer_google_cache", null).isNullOrEmpty())) {
             ui.post { if (!isDestroyed) showSoccer() }
             return
         }
         io.execute {
             try {
-                val matches = Soccer.nextMatches(leagues, limit = 10)
-                val arr = org.json.JSONArray()
-                for (m in matches) {
-                    arr.put(JSONObject()
-                        .put("league", m.league)
-                        .put("home", m.home)
-                        .put("away", m.away)
-                        .put("utc", m.utcMillis)
-                        .put("hs", m.homeScore)
-                        .put("as", m.awayScore)
-                        .put("st", m.status))
+                if (source == "google") {
+                    val names = Soccer.CATALOG.filter { it.id in leagues }.map { it.name }.ifEmpty { listOf("futbol") }
+                    val q = java.net.URLEncoder.encode("próximos partidos " + names.joinToString(" "), "UTF-8")
+                    val url = "https://news.google.com/rss/search?q=$q&hl=es-419&gl=MX&ceid=MX:es-419"
+                    val items = mutableListOf<String>()
+                    openStream(url).use { input ->
+                        val parser = android.util.Xml.newPullParser()
+                        parser.setInput(input, null)
+                        var event = parser.eventType
+                        var inItem = false
+                        var title = ""
+                        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT && items.size < 10) {
+                            val tag = parser.name?.lowercase()
+                            when (event) {
+                                org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                                    if (tag == "item" || tag == "entry") { inItem = true; title = "" }
+                                    else if (inItem && tag == "title") title = parser.nextText().trim()
+                                }
+                                org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                                    if ((tag == "item" || tag == "entry") && inItem) {
+                                        if (title.isNotEmpty()) items += title
+                                        inItem = false
+                                    }
+                                }
+                            }
+                            event = parser.next()
+                        }
+                    }
+                    prefs.edit()
+                        .putString("soccer_google_cache", items.joinToString("\n"))
+                        .remove("soccer_cache")
+                        .putString("soccer_cache_for", cacheKey)
+                        .putLong("soccer_time", System.currentTimeMillis())
+                        .apply()
+                } else {
+                    val matches = Soccer.nextMatches(leagues, limit = 10)
+                    val arr = org.json.JSONArray()
+                    for (m in matches) {
+                        arr.put(JSONObject()
+                            .put("league", m.league)
+                            .put("home", m.home)
+                            .put("away", m.away)
+                            .put("utc", m.utcMillis)
+                            .put("hs", m.homeScore)
+                            .put("as", m.awayScore)
+                            .put("st", m.status))
+                    }
+                    prefs.edit()
+                        .putString("soccer_cache", arr.toString())
+                        .remove("soccer_google_cache")
+                        .putString("soccer_cache_for", cacheKey)
+                        .putLong("soccer_time", System.currentTimeMillis())
+                        .apply()
                 }
-                prefs.edit()
-                    .putString("soccer_cache", arr.toString())
-                    .putString("soccer_cache_for", cacheKey)
-                    .putLong("soccer_time", System.currentTimeMillis())
-                    .apply()
                 ui.post { if (!isDestroyed) showSoccer() }
             } catch (e: Exception) {
                 android.util.Log.w("TvHome", "soccer failed ($e)")
@@ -6394,25 +6445,93 @@ class MainActivity : Activity() {
             view.visibility = View.GONE
             return
         }
-        val matches = loadSoccerCache()
-        val pick = Soccer.pick(matches, System.currentTimeMillis())
-        if (pick == null) {
+        val source = prefs.getString("soccer_source", "thesportsdb") ?: "thesportsdb"
+        val text = if (source == "google") {
+            val items = prefs.getString("soccer_google_cache", "")?.split("\n")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+            if (items.isEmpty()) null else items[((System.currentTimeMillis() / 8000L) % items.size).toInt()]
+        } else {
+            val matches = loadSoccerCache()
+            val pick = Soccer.pick(matches, System.currentTimeMillis())
+            if (pick == null) null else {
+                val zone = java.time.ZoneId.systemDefault()
+                val locale = java.util.Locale.getDefault()
+                Soccer.formatLine(pick, System.currentTimeMillis(), zone, locale,
+                    getString(R.string.soccer_today), getString(R.string.soccer_tomorrow),
+                    getString(R.string.soccer_live), getString(R.string.soccer_final))
+            }
+        }
+        if (text == null) {
             view.visibility = View.GONE
             return
         }
-        val zone = java.time.ZoneId.systemDefault()
-        val locale = java.util.Locale.getDefault()
-        view.text = Soccer.formatLine(pick, System.currentTimeMillis(), zone, locale,
-            getString(R.string.soccer_today), getString(R.string.soccer_tomorrow),
-            getString(R.string.soccer_live), getString(R.string.soccer_final))
+        view.text = text
         view.contentDescription = view.text
         val dateColor = findViewById<TextView>(R.id.date).currentTextColor
-        view.setTextColor(dateColor)
-        val icon = getDrawable(R.drawable.ic_soccer)!!.mutate().apply { setBounds(0, 0, dp(18), dp(18)) }
+        val chosen = when (prefs.getString("soccer_color", "default")) {
+            "white" -> Color.WHITE
+            "black" -> Color.BLACK
+            "yellow" -> Color.parseColor("#FFD54F")
+            "cyan" -> Color.parseColor("#80DEEA")
+            "green" -> Color.parseColor("#A5D6A7")
+            else -> dateColor
+        }
+        view.setTextColor(chosen)
+        val size = prefs.getString("soccer_size", "14")?.toFloatOrNull() ?: 14f
+        view.textSize = size
+        val icon = getDrawable(R.drawable.ic_soccer)!!.mutate().apply { setBounds(0, 0, dp((size + 2).toInt()), dp((size + 2).toInt())) }
         view.setCompoundDrawablesRelative(icon, null, null, null)
-        view.compoundDrawableTintList = ColorStateList.valueOf(dateColor)
+        view.compoundDrawableTintList = ColorStateList.valueOf(chosen)
         view.visibility = View.VISIBLE
         view.post { fitInk() }
+    }
+
+    private fun soccerColorName(): String = when (prefs.getString("soccer_color", "default")) {
+        "white" -> getString(R.string.color_white)
+        "black" -> getString(R.string.color_black)
+        "yellow" -> getString(R.string.color_yellow)
+        "cyan" -> getString(R.string.color_cyan)
+        "green" -> getString(R.string.color_green)
+        else -> getString(R.string.clock_format_default)
+    }
+
+    private fun pickSoccerColor() {
+        val opts = listOf(
+            "default" to getString(R.string.clock_format_default),
+            "white" to getString(R.string.color_white),
+            "black" to getString(R.string.color_black),
+            "yellow" to getString(R.string.color_yellow),
+            "cyan" to getString(R.string.color_cyan),
+            "green" to getString(R.string.color_green),
+        )
+        val cur = prefs.getString("soccer_color", "default")
+        showPage(getString(R.string.soccer_text_color), opts.mapIndexed { i, (k, name) ->
+            page(name, if (k == cur) CHOSEN else "") {
+                prefs.edit().putString("soccer_color", k).apply()
+                showSoccer()
+                renderSettings(R.string.soccer_text_color)
+            }
+        }, maxOf(0, opts.indexOfFirst { it.first == cur })) { renderSettings(R.string.soccer_matches) }
+    }
+
+    private fun soccerSizeName(): String = when (prefs.getString("soccer_size", "14")) {
+        "12" -> "12"
+        "14" -> "14"
+        "16" -> "16"
+        "18" -> "18"
+        "20" -> "20"
+        else -> "14"
+    }
+
+    private fun pickSoccerTextSize() {
+        val opts = listOf("12","14","16","18","20")
+        val cur = prefs.getString("soccer_size", "14")
+        showPage(getString(R.string.soccer_text_size), opts.map { v ->
+            page(v + " sp", if (v == cur) CHOSEN else "") {
+                prefs.edit().putString("soccer_size", v).apply()
+                showSoccer()
+                renderSettings(R.string.soccer_text_size)
+            }
+        }, maxOf(0, opts.indexOf(cur))) { renderSettings(R.string.soccer_matches) }
     }
 
     private fun soccerLeaguesSummary(): String {

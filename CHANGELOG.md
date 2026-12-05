@@ -52,6 +52,10 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - Top icons use a smaller, lighter shadow over wallpapers.
 - Continue Watching shows Watch Next on Philips TVs with Android 12. Before, the row stayed empty (#265).
 
+## 1.7.7
+
+- Partidos: fuente configurable (TheSportsDB/Google Noticias), color y tamaño de texto.
+
 ## 1.7.6
 
 - Clima ampliado (máx/mín y probabilidad de lluvia).
