@@ -572,6 +572,17 @@ class MainActivity : Activity() {
         showWeather()
         ui.removeCallbacks(weatherTick)
         ui.post(weatherTick)
+        showWorldClock()
+        showTimer()
+        ui.removeCallbacks(worldClockTick)
+        ui.post(worldClockTick)
+        showNews()
+        refreshNews()
+        ui.removeCallbacks(newsTick)
+        ui.postDelayed(newsTick, 8000L)
+        showSoccer()
+        ui.removeCallbacks(soccerTick)
+        ui.post(soccerTick)
         ui.postDelayed(themeTick, 60_000L)
         ui.removeCallbacks(wallpaperTick)
         ui.post(wallpaperTick)
@@ -623,6 +634,7 @@ class MainActivity : Activity() {
             findViewById<ImageView>(R.id.wallpaper).alpha = 1f
             ui.removeCallbacks(refreshIfDirty)
             ui.removeCallbacks(weatherTick)
+            ui.removeCallbacks(soccerTick)
             ui.removeCallbacks(themeTick)
             ui.removeCallbacks(wallpaperTick)
             if (editing) endEdit()
@@ -1124,7 +1136,7 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.clock).typeface = clockFace()
         findViewById<TextView>(R.id.clock).textSize = clockSize().toFloat()
         applyClockFormats()
-        for (id in intArrayOf(R.id.clock, R.id.date, R.id.appsTitle, R.id.watchTitle, R.id.allAppsTitle, R.id.rowLabel, R.id.weather, R.id.featured, R.id.heroTitle, R.id.heroSubtitle, R.id.heroEyebrow)) {
+        for (id in intArrayOf(R.id.clock, R.id.date, R.id.appsTitle, R.id.watchTitle, R.id.allAppsTitle, R.id.rowLabel, R.id.weather, R.id.featured, R.id.nextMatch, R.id.newsTicker, R.id.worldClock, R.id.timerText, R.id.heroTitle, R.id.heroSubtitle, R.id.heroEyebrow)) {
             findViewById<TextView>(id).setTextColor(fg)
         }
         findViewById<TextView>(R.id.heroEyebrow).setTextColor(if (dark) 0xFF8AB4F8.toInt() else 0xFF1A73E8.toInt())
@@ -1150,7 +1162,7 @@ class MainActivity : Activity() {
         .map { findViewById<ImageView>(it) }
 
     private fun fitInk() {
-        val top = listOf(R.id.clock, R.id.date, R.id.weather, R.id.featured).map { findViewById<TextView>(it) }
+        val top = listOf(R.id.clock, R.id.date, R.id.weather, R.id.featured, R.id.nextMatch, R.id.newsTicker, R.id.worldClock, R.id.timerText).map { findViewById<TextView>(it) }
         val topInk = inkBehind(top)
         for (v in top) ink(v, topInk, fade = true)
         val icons = topIcons() + findViewById<ImageView>(R.id.searchButton)
@@ -2928,6 +2940,11 @@ class MainActivity : Activity() {
             },
             R.string.cw_apps to Triple(getString(R.string.cw_apps), if (cwOff == 0) getString(R.string.all_on) else getString(R.string.n_off, cwOff)) { pickWatchSources() },
             R.string.cw_channels to Triple(getString(R.string.cw_channels), getString(R.string.n_on, channelsOn)) { pickChannels() },
+            R.string.recommendations_row to Triple(getString(R.string.recommendations_row), toggle(prefs.getBoolean("recs_on", true))) {
+                prefs.edit().putBoolean("recs_on", !prefs.getBoolean("recs_on", true)).apply()
+                refreshWatchNext()
+                renderSettings(R.string.recommendations_row)
+            },
             R.string.row_name to Triple(getString(R.string.row_name), rowName()) { pickRowName() },
             R.string.show_icons to Triple(getString(R.string.show_icons), getString(if (cwColour()) R.string.colour else R.string.monochrome)) {
                 steps[R.string.show_icons]!!(1)
@@ -2961,6 +2978,38 @@ class MainActivity : Activity() {
                 renderSettings(R.string.weather_units)
             },
             R.string.weather_location to Triple(getString(R.string.weather_location), if (manualCity()) prefs.getString("geo_city", null) ?: "" else "Automatic") { pickCity() },
+            R.string.weather_extended to Triple(getString(R.string.weather_extended), toggle(prefs.getBoolean("wx_extended", false))) {
+                prefs.edit().putBoolean("wx_extended", !prefs.getBoolean("wx_extended", false)).apply()
+                showWeather()
+                renderSettings(R.string.weather_extended)
+            },
+            R.string.world_clock to Triple(getString(R.string.world_clock), if (selectedWorldClocks().isEmpty()) getString(R.string.off) else getString(R.string.n_on, selectedWorldClocks().size)) { pickWorldClocks() },
+            R.string.timer to Triple(getString(R.string.timer), if (timerRemainingMs() > 0) getString(R.string.on) else getString(R.string.off)) { pickTimer() },
+            R.string.news_headlines to Triple(getString(R.string.news_headlines), toggle(newsEnabled())) {
+                prefs.edit().putBoolean("news_on", !newsEnabled()).apply()
+                refreshNews(force = true)
+                renderSettings(R.string.news_headlines)
+            },
+            R.string.news_sources to Triple(getString(R.string.news_sources), getString(R.string.n_on, selectedNewsSources().size)) {
+                toggles(getString(R.string.news_sources), NEWS_SOURCES.map { it.first to it.first }, "news_off", getString(R.string.on), getString(R.string.off)) {
+                    refreshNews(force = true)
+                    renderSettings(R.string.news_sources)
+                }
+            },
+            R.string.soccer_matches to Triple(getString(R.string.soccer_matches), toggle(prefs.getBoolean("show_soccer", false))) {
+                val on = !prefs.getBoolean("show_soccer", false)
+                prefs.edit().putBoolean("show_soccer", on).apply()
+                if (on) {
+                    showSoccer()
+                    ui.removeCallbacks(soccerTick)
+                    ui.post(soccerTick)
+                } else {
+                    ui.removeCallbacks(soccerTick)
+                    showSoccer()
+                }
+                renderSettings(R.string.soccer_matches)
+            },
+            R.string.soccer_leagues to Triple(getString(R.string.soccer_leagues), soccerLeaguesSummary()) { pickSoccerLeagues() },
             R.string.screensaver to Triple(getString(R.string.screensaver), when {
                 downloading -> getString(R.string.downloading_gallery)
                 !galleryOn() -> screensaverName()
@@ -3028,10 +3077,13 @@ class MainActivity : Activity() {
                 listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.sort_apps, R.string.icon_style, R.string.row_size, R.string.app_names, R.string.row_position)),
             // "When hidden" only means something once the row can hide.
             Triple(R.string.bottom_row, "${rowName()} · ${rows[R.string.show_row]!!.second}", listOfNotNull(R.string.show_row, R.string.apps_when_hidden.takeIf { rowShow() != "always" },
-                R.string.row_name, R.string.show_icons, R.string.cw_apps, R.string.cw_channels, R.string.cards_rows, R.string.restore_hidden)),
+                R.string.row_name, R.string.show_icons, R.string.cw_apps, R.string.cw_channels, R.string.recommendations_row, R.string.cards_rows, R.string.restore_hidden)),
             Triple(R.string.section_clock_weather, if (weather == "off") on(false) else "${rows[R.string.weather_units]!!.second} · ${prefs.getString("geo_city", null) ?: rows[R.string.weather_location]!!.second}",
-                listOf(R.string.clock_style, R.string.clock_size, R.string.date_format, R.string.time_format,
-                    R.string.weather, R.string.weather_units, R.string.weather_location)),
+                listOfNotNull(R.string.clock_style, R.string.clock_size, R.string.date_format, R.string.time_format,
+                    R.string.weather, R.string.weather_units, R.string.weather_location, R.string.weather_extended,
+                    R.string.world_clock, R.string.timer,
+                    R.string.news_headlines, R.string.news_sources,
+                    R.string.soccer_matches, R.string.soccer_leagues.takeIf { prefs.getBoolean("show_soccer", false) })),
             Triple(R.string.section_screensaver, rows[R.string.screensaver]!!.second, listOf(R.string.screensaver, R.string.download_screensaver_videos, R.string.test_screensaver, R.string.screensaver_timing, R.string.screensaver_sound, R.string.screensaver_volume)),
             // Home app is Android TV's own way (Google TV and Fire OS keep their home); Fire OS never passes keys to us, so no smooth volume there.
             Triple(R.string.section_remote_home, if (homeSetUp()) getString(R.string.home_button) else on(false),
@@ -5895,6 +5947,19 @@ class MainActivity : Activity() {
     // Weather is Open-Meteo. Both are free and keyless. We always fetch Celsius and convert, so
     // switching units needs no refetch. The last reading is kept in prefs and shows instantly.
 
+    private val WORLD_CLOCK_ZONES = listOf(
+        "America/Mexico_City" to "Ciudad de México",
+        "America/New_York" to "New York",
+        "America/Los_Angeles" to "Los Angeles",
+        "America/Bogota" to "Bogotá",
+        "America/Sao_Paulo" to "São Paulo",
+        "Europe/Madrid" to "Madrid",
+        "Europe/London" to "London",
+        "Europe/Paris" to "Paris",
+        "Asia/Tokyo" to "Tokyo",
+        "UTC" to "UTC"
+    )
+
     private val weatherTick = object : Runnable {
         override fun run() {
             refreshWeather()
@@ -5916,13 +5981,28 @@ class MainActivity : Activity() {
                         .putLong("geo_time", System.currentTimeMillis()).apply()
                 }
                 if (!prefs.contains("geo_lat")) return@execute
-                val now = getJson("https://api.open-meteo.com/v1/forecast?latitude=${prefs.getFloat("geo_lat", 0f)}" +
-                    "&longitude=${prefs.getFloat("geo_lon", 0f)}&current=temperature_2m,weather_code,is_day").getJSONObject("current")
-                prefs.edit()
+                val url = "https://api.open-meteo.com/v1/forecast?latitude=${prefs.getFloat("geo_lat", 0f)}" +
+                    "&longitude=${prefs.getFloat("geo_lon", 0f)}&current=temperature_2m,weather_code,is_day" +
+                    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2"
+                val json = getJson(url)
+                val now = json.getJSONObject("current")
+                val daily = json.optJSONObject("daily")
+                val e = prefs.edit()
                     .putFloat("wx_temp", now.getDouble("temperature_2m").toFloat())
                     .putInt("wx_code", now.getInt("weather_code"))
                     .putBoolean("wx_day", now.optInt("is_day", 1) == 1)
-                    .putLong("wx_time", System.currentTimeMillis()).apply()
+                    .putLong("wx_time", System.currentTimeMillis())
+                if (daily != null) {
+                    val max = daily.optJSONArray("temperature_2m_max")
+                    val min = daily.optJSONArray("temperature_2m_min")
+                    val rain = daily.optJSONArray("precipitation_probability_max")
+                    if (max != null && max.length() > 0) e.putFloat("wx_max", max.optDouble(0).toFloat())
+                    if (min != null && min.length() > 0) e.putFloat("wx_min", min.optDouble(0).toFloat())
+                    if (rain != null && rain.length() > 0) e.putInt("wx_rain", rain.optInt(0))
+                    if (max != null && max.length() > 1) e.putFloat("wx_tmax", max.optDouble(1).toFloat())
+                    if (min != null && min.length() > 1) e.putFloat("wx_tmin", min.optDouble(1).toFloat())
+                }
+                e.apply()
                 ui.post { if (!isDestroyed) showWeather() }
             } catch (e: Exception) {
                 android.util.Log.w("TvHome", "weather failed ($e)") // keep the last reading; next tick retries
@@ -6020,6 +6100,173 @@ class MainActivity : Activity() {
         }
     }
 
+    private val NEWS_SOURCES = listOf(
+        "Google News (MX)" to "https://news.google.com/rss?hl=es-419&gl=MX&ceid=MX:es-419",
+        "Google News (ES)" to "https://news.google.com/rss?hl=es-419&gl=ES&ceid=ES:es-419",
+        "BBC Mundo" to "https://feeds.bbci.co.uk/mundo/rss.xml",
+        "CNN Español" to "https://cnnespanol.cnn.com/feed/",
+        "Deportes (Google)" to "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=es-419&gl=MX&ceid=MX:es-419"
+    )
+
+    private val newsTick = object : Runnable {
+        override fun run() {
+            rotateNews()
+            ui.postDelayed(this, 8000L)
+        }
+    }
+    private var newsIndex = 0
+
+    private fun newsEnabled() = prefs.getBoolean("news_on", false)
+
+    private fun selectedNewsSources(): List<Pair<String,String>> {
+        val off = prefs.getStringSet("news_off", emptySet()) ?: emptySet()
+        val sel = NEWS_SOURCES.filter { it.first !in off }
+        return sel.ifEmpty { listOf(NEWS_SOURCES.first()) }
+    }
+
+    private fun loadNewsCache(): List<String> =
+        prefs.getString("news_cache", "")?.split("\n")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+
+    private fun saveNewsCache(items: List<String>) {
+        prefs.edit().putString("news_cache", items.take(20).joinToString("\n")).putLong("news_time", System.currentTimeMillis()).apply()
+    }
+
+    private fun refreshNews(force: Boolean = false) {
+        if (!newsEnabled()) { ui.post { showNews() }; return }
+        val age = System.currentTimeMillis() - prefs.getLong("news_time", 0L)
+        if (!force && age < 30 * 60_000L && loadNewsCache().isNotEmpty()) { ui.post { showNews() }; return }
+        Thread {
+            val items = mutableListOf<String>()
+            for ((name, url) in selectedNewsSources()) {
+                try {
+                    openStream(url).use { input ->
+                        val parser = android.util.Xml.newPullParser()
+                        parser.setInput(input, null)
+                        var event = parser.eventType
+                        var inItem = false
+                        var title = ""
+                        var count = 0
+                        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT && count < 8) {
+                            val tag = parser.name?.lowercase()
+                            when (event) {
+                                org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                                    if (tag == "item" || tag == "entry") { inItem = true; title = "" }
+                                    else if (inItem && tag == "title") title = parser.nextText().trim()
+                                }
+                                org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                                    if ((tag == "item" || tag == "entry") && inItem) {
+                                        if (title.isNotEmpty()) { items += "[$name] $title"; count++ }
+                                        inItem = false
+                                    }
+                                }
+                            }
+                            event = parser.next()
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("Paw", "news fetch failed $name ($e)")
+                }
+            }
+            val finalItems = if (items.isNotEmpty()) items.distinct().take(20) else loadNewsCache()
+            if (items.isNotEmpty()) saveNewsCache(finalItems)
+            ui.post { if (!isDestroyed) showNews(finalItems) }
+        }.start()
+    }
+
+    private fun showNews(items: List<String> = loadNewsCache()) {
+        val view = findViewById<TextView>(R.id.newsTicker)
+        if (!newsEnabled() || items.isEmpty()) { view.visibility = View.GONE; return }
+        if (newsIndex >= items.size) newsIndex = 0
+        view.text = items[newsIndex]
+        view.visibility = View.VISIBLE
+    }
+
+    private fun rotateNews() {
+        val items = loadNewsCache()
+        if (!newsEnabled() || items.isEmpty()) { findViewById<TextView>(R.id.newsTicker).visibility = View.GONE; return }
+        newsIndex = (newsIndex + 1) % items.size
+        showNews(items)
+    }
+
+    private val worldClockTick = object : Runnable {
+        override fun run() {
+            showWorldClock()
+            showTimer()
+            ui.postDelayed(this, 1000L)
+        }
+    }
+
+    private fun selectedWorldClocks(): List<Pair<String,String>> {
+        val sel = prefs.getStringSet("world_clocks", emptySet()) ?: emptySet()
+        return WORLD_CLOCK_ZONES.filter { it.first in sel }
+    }
+
+    private fun showWorldClock() {
+        val view = findViewById<TextView>(R.id.worldClock)
+        val zones = selectedWorldClocks()
+        if (zones.isEmpty()) { view.visibility = View.GONE; return }
+        val now = java.util.Date()
+        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+        view.text = zones.joinToString("   ") { (id, name) ->
+            fmt.timeZone = java.util.TimeZone.getTimeZone(id)
+            "$name ${fmt.format(now)}"
+        }
+        view.visibility = View.VISIBLE
+    }
+
+    private fun pickWorldClocks() {
+        val off = WORLD_CLOCK_ZONES.filter { it.first !in (prefs.getStringSet("world_clocks", emptySet()) ?: emptySet()) }.map { it.first }.toSet()
+        toggles(getString(R.string.world_clock_pick), WORLD_CLOCK_ZONES.map { it.second to it.first }, "world_clocks_off", getString(R.string.on), getString(R.string.off)) {
+            // toggles() stores off-set in pref name given; but our toggles() uses that pref as the off set.
+            // Convert: selected = all minus off
+            val offSet = prefs.getStringSet("world_clocks_off", emptySet()) ?: emptySet()
+            val sel = WORLD_CLOCK_ZONES.map { it.first }.filter { it !in offSet }.toSet()
+            prefs.edit().putStringSet("world_clocks", sel).apply()
+            showWorldClock()
+            renderSettings(R.string.world_clock)
+        }
+    }
+
+    private fun timerRemainingMs(): Long = (prefs.getLong("timer_end", 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
+
+    private fun showTimer() {
+        val view = findViewById<TextView>(R.id.timerText)
+        val end = prefs.getLong("timer_end", 0L)
+        val rem = end - System.currentTimeMillis()
+        if (end <= 0L || rem <= 0L) {
+            if (end > 0L && rem <= 0L && prefs.getBoolean("timer_notified", false).not()) {
+                prefs.edit().putBoolean("timer_notified", true).remove("timer_end").apply()
+                toast(getString(R.string.timer_done), long = true)
+            }
+            view.visibility = View.GONE
+            return
+        }
+        val total = rem / 1000
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        val txt = if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+        view.text = getString(R.string.timer_running, txt)
+        view.visibility = View.VISIBLE
+    }
+
+    private fun startTimer(minutes: Int) {
+        prefs.edit().putLong("timer_end", System.currentTimeMillis() + minutes * 60_000L).putBoolean("timer_notified", false).apply()
+        showTimer()
+    }
+
+    private fun stopTimer() {
+        prefs.edit().remove("timer_end").remove("timer_notified").apply()
+        showTimer()
+    }
+
+    private fun pickTimer() {
+        val options = listOf(1,5,10,15,30,60)
+        val rows = options.map { m -> page("$m min") { startTimer(m); renderSettings(R.string.timer) } } +
+            listOf(page(getString(R.string.timer_stop)) { stopTimer(); renderSettings(R.string.timer) })
+        showPage(getString(R.string.timer), rows, 0, back = { renderSettings(R.string.timer) })
+    }
+
     private fun showWeather() {
         val view = findViewById<TextView>(R.id.weather)
         val unit = prefs.getString("weather", "off")
@@ -6031,7 +6278,14 @@ class MainActivity : Activity() {
         val temp = Math.round(if (unit == "f") c * 9 / 5 + 32 else c)
         // Sits after the date on the same line: an icon for the sky, then the temperature. The city stays in settings.
         val code = prefs.getInt("wx_code", 0)
-        view.text = "$temp°"
+        val ext = prefs.getBoolean("wx_extended", false)
+        val extra = if (ext && prefs.contains("wx_max") && prefs.contains("wx_min")) {
+            val max = Math.round(if (unit == "f") prefs.getFloat("wx_max", c) * 9 / 5 + 32 else prefs.getFloat("wx_max", c))
+            val min = Math.round(if (unit == "f") prefs.getFloat("wx_min", c) * 9 / 5 + 32 else prefs.getFloat("wx_min", c))
+            val rain = if (prefs.contains("wx_rain")) "  ·  ${prefs.getInt("wx_rain", 0)}% lluvia" else ""
+            "  $max°/$min°$rain"
+        } else ""
+        view.text = "$temp°$extra"
         view.contentDescription = "$temp° ${weatherWord(code)}"
         val icon = getDrawable(weatherIcon(code, prefs.getBoolean("wx_day", true)))!!.mutate().apply { setBounds(0, 0, dp(18), dp(18)) }
         view.setCompoundDrawablesRelative(icon, null, null, null)
@@ -6066,6 +6320,128 @@ class MainActivity : Activity() {
 
     private fun getJson(url: String) = JSONObject(openStream(url).use { it.readBytes().decodeToString() })
 
+    // ---------- upcoming football matches (under date/weather) ----------
+
+    private val soccerTick = object : Runnable {
+        override fun run() {
+            refreshSoccer()
+            ui.postDelayed(this, 45 * 60_000L)
+        }
+    }
+
+    private fun refreshSoccer() {
+        if (!prefs.getBoolean("show_soccer", false)) {
+            ui.post { if (!isDestroyed) showSoccer() }
+            return
+        }
+        val leagues = Soccer.decode(prefs.getString("soccer_leagues", null))
+        val cacheKey = Soccer.encode(leagues)
+        val last = prefs.getString("soccer_cache_for", null)
+        val age = System.currentTimeMillis() - prefs.getLong("soccer_time", 0)
+        if (cacheKey == last && age < 30 * 60_000L && !prefs.getString("soccer_cache", null).isNullOrEmpty()) {
+            ui.post { if (!isDestroyed) showSoccer() }
+            return
+        }
+        io.execute {
+            try {
+                val matches = Soccer.nextMatches(leagues, limit = 10)
+                val arr = org.json.JSONArray()
+                for (m in matches) {
+                    arr.put(JSONObject()
+                        .put("league", m.league)
+                        .put("home", m.home)
+                        .put("away", m.away)
+                        .put("utc", m.utcMillis)
+                        .put("hs", m.homeScore)
+                        .put("as", m.awayScore)
+                        .put("st", m.status))
+                }
+                prefs.edit()
+                    .putString("soccer_cache", arr.toString())
+                    .putString("soccer_cache_for", cacheKey)
+                    .putLong("soccer_time", System.currentTimeMillis())
+                    .apply()
+                ui.post { if (!isDestroyed) showSoccer() }
+            } catch (e: Exception) {
+                android.util.Log.w("TvHome", "soccer failed ($e)")
+            }
+        }
+    }
+
+    private fun loadSoccerCache(): List<Soccer.Match> {
+        val raw = prefs.getString("soccer_cache", null) ?: return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.getJSONObject(i)
+                val home = o.optString("home").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val away = o.optString("away").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                Soccer.Match(
+                    o.optString("league"),
+                    home, away,
+                    o.optLong("utc"),
+                    o.optString("hs").takeIf { it.isNotBlank() && it != "null" },
+                    o.optString("as").takeIf { it.isNotBlank() && it != "null" },
+                    o.optString("st", "NS"),
+                )
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun showSoccer() {
+        val view = findViewById<TextView>(R.id.nextMatch)
+        if (!prefs.getBoolean("show_soccer", false)) {
+            view.visibility = View.GONE
+            return
+        }
+        val matches = loadSoccerCache()
+        val pick = Soccer.pick(matches, System.currentTimeMillis())
+        if (pick == null) {
+            view.visibility = View.GONE
+            return
+        }
+        val zone = java.time.ZoneId.systemDefault()
+        val locale = java.util.Locale.getDefault()
+        view.text = Soccer.formatLine(pick, System.currentTimeMillis(), zone, locale,
+            getString(R.string.soccer_today), getString(R.string.soccer_tomorrow),
+            getString(R.string.soccer_live), getString(R.string.soccer_final))
+        view.contentDescription = view.text
+        val dateColor = findViewById<TextView>(R.id.date).currentTextColor
+        view.setTextColor(dateColor)
+        val icon = getDrawable(R.drawable.ic_soccer)!!.mutate().apply { setBounds(0, 0, dp(18), dp(18)) }
+        view.setCompoundDrawablesRelative(icon, null, null, null)
+        view.compoundDrawableTintList = ColorStateList.valueOf(dateColor)
+        view.visibility = View.VISIBLE
+        view.post { fitInk() }
+    }
+
+    private fun soccerLeaguesSummary(): String {
+        val sel = Soccer.decode(prefs.getString("soccer_leagues", null))
+        val names = Soccer.CATALOG.filter { it.id in sel }.map { it.name }
+        return when {
+            names.isEmpty() -> getString(R.string.off)
+            names.size <= 2 -> names.joinToString(", ")
+            else -> "${names.first()} +${names.size - 1}"
+        }
+    }
+
+    private fun pickSoccerLeagues(focus: Int = 0) {
+        val sel = Soccer.decode(prefs.getString("soccer_leagues", null)).toMutableSet()
+        showPage(getString(R.string.soccer_leagues), Soccer.CATALOG.mapIndexed { i, league ->
+            page(league.name, toggle(league.id in sel)) {
+                if (league.id in sel) sel.remove(league.id) else sel.add(league.id)
+                if (sel.isEmpty()) sel.addAll(Soccer.DEFAULT)
+                prefs.edit()
+                    .putString("soccer_leagues", Soccer.encode(sel))
+                    .remove("soccer_cache_for")
+                    .apply()
+                ui.removeCallbacks(soccerTick)
+                ui.post(soccerTick)
+                pickSoccerLeagues(i)
+            }
+        }, focus) { renderSettings(R.string.soccer_leagues) }
+    }
+
     // ---------- continue watching (Android TV Watch Next) ----------
 
     private fun refreshWatchNext() {
@@ -6098,11 +6474,12 @@ class MainActivity : Activity() {
         val hidden = prefs.getStringSet("hidden_watch", emptySet())!!
         val watchNextOn = WATCH_NEXT !in prefs.getStringSet("ch_flip", emptySet())!!
         val watchNext = if (watchNextOn) readPrograms(TvContract.WatchNextPrograms.CONTENT_URI, hidden) else emptyList()
-        val on = continueChannels()
+        val recsOn = prefs.getBoolean("recs_on", true)
+        val on = continueChannels().filter { recsOn || it.third.equals("Continue Watching", ignoreCase = true) }
         autoRowName = if (watchNextOn) null
             else on.map { it.third }.distinct().singleOrNull()?.takeUnless { it.equals("Continue Watching", ignoreCase = true) }
         val off = prefs.getStringSet("cw_off", emptySet())!!
-        if (cardsMode() != ShowRows.MIXED) return splitCards(watchNext, on, hidden, off)
+        if (cardsMode() != ShowRows.MIXED) return splitCards(watchNext, on, hidden, off, recsOn)
         val channels = on.flatMap { (id) ->
             readPrograms(TvContract.buildPreviewProgramsUriForChannel(id), hidden, "ch$id")
         }
@@ -6118,7 +6495,7 @@ class MainActivity : Activity() {
      * (the same rules as the mixed row: hidden shows and turned-off apps left out, no repeats, at most [ROW_CARDS]).
      * A source with nothing in it is left out. [ShowRows.ordered] puts Watch Next first, then the Continue Watching channels.
      */
-    private fun splitCards(watchNext: List<Pair<Long, Prog>>, on: List<Triple<Long, String, String>>, hidden: Set<String>, off: Set<String>): Cards {
+    private fun splitCards(watchNext: List<Pair<Long, Prog>>, on: List<Triple<Long, String, String>>, hidden: Set<String>, off: Set<String>, recsOn: Boolean = prefs.getBoolean("recs_on", true)): Cards {
         val label = apps.associate { it.pkg to it.label }
         val found = ArrayList<Pair<ShowRows.Source, List<Prog>>>()
         val seen = HashSet<String>()

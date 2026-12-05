@@ -52,6 +52,13 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - Top icons use a smaller, lighter shadow over wallpapers.
 - Continue Watching shows Watch Next on Philips TVs with Android 12. Before, the row stayed empty (#265).
 
+## 1.7.6
+
+- Clima ampliado (máx/mín y probabilidad de lluvia).
+- Hora mundial y temporizador.
+- Noticias/titulares RSS configurables.
+- Toggle de Recomendados en Seguir viendo.
+
 ## 1.7.5
 
 - Se agregó entrada visible de Actualizaciones en Ajustes.
