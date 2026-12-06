@@ -9,12 +9,24 @@ android {
     namespace = "dev.paw.launcher"
     compileSdk = 36
 
+    flavorDimensions += "compat"
+    productFlavors {
+        create("modern") {
+            dimension = "compat"
+            minSdk = 26
+        }
+        create("android7") {
+            dimension = "compat"
+            minSdk = 24
+            versionNameSuffix = "-a7"
+        }
+    }
+
     defaultConfig {
         applicationId = "dev.paw.launcher"
-        minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "1.7.10"
+        versionCode = 20
+        versionName = "1.7.11"
         testInstrumentationRunner = "dev.paw.launcher.ActivityTest"
         // What's new: only this version's section of CHANGELOG.md ships, one entry per line, ** marks kept for bold.
         // A ### heading ships as a line that starts with #. A fix release (1.7.1) ships its x.y section after its own,
@@ -65,6 +77,12 @@ android {
         includeInBundle = false
     }
 
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
     buildTypes {
         release {
             vcsInfo.include = false
@@ -77,5 +95,6 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     testImplementation("junit:junit:4.13.2")
 }
