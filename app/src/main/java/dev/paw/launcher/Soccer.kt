@@ -44,25 +44,27 @@ internal object Soccer {
 
     fun leagueName(id: String) = CATALOG.firstOrNull { it.id == id }?.name ?: id
 
-    /** Fetch next matches for the given league IDs, sorted by kickoff time. */
+    /** Fetch next + recent past matches for the given league IDs, sorted by kickoff time. */
     fun nextMatches(leagueIds: Collection<String>, limit: Int = 10): List<Match> {
         val out = ArrayList<Match>()
         for (id in leagueIds) {
+            val league = leagueName(id)
             try {
-                val league = leagueName(id)
-                val url = "https://www.thesportsdb.com/api/v1/json/$KEY/eventsnextleague.php?id=$id"
-                val json = getJson(url)
-                val arr = json.optJSONArray("events") ?: continue
-                for (i in 0 until arr.length()) {
-                    val e = arr.getJSONObject(i)
-                    val match = parse(e, league) ?: continue
-                    out.add(match)
+                val json = getJson("https://www.thesportsdb.com/api/v1/json/$KEY/eventsnextleague.php?id=$id")
+                val arr = json.optJSONArray("events")
+                if (arr != null) for (i in 0 until arr.length()) {
+                    parse(arr.getJSONObject(i), league)?.let { out.add(it) }
                 }
-            } catch (_: Exception) {
-                // skip this league; others may still work
-            }
+            } catch (_: Exception) { }
+            try {
+                val json = getJson("https://www.thesportsdb.com/api/v1/json/$KEY/eventspastleague.php?id=$id")
+                val arr = json.optJSONArray("events")
+                if (arr != null) for (i in 0 until arr.length()) {
+                    parse(arr.getJSONObject(i), league)?.let { out.add(it) }
+                }
+            } catch (_: Exception) { }
         }
-        return out.sortedBy { it.utcMillis }.take(limit)
+        return out.distinctBy { "${it.home}|${it.away}|${it.utcMillis}" }.sortedBy { it.utcMillis }.takeLast(limit * 2).take(limit)
     }
 
     private fun parse(e: JSONObject, leagueFallback: String): Match? {
@@ -129,13 +131,19 @@ internal object Soccer {
         return "${match.league}: ${match.home} vs ${match.away} · $middle"
     }
 
-    /** Pick the match to show now: prefer live, then nearest upcoming. */
-    fun pick(matches: List<Match>, nowMillis: Long): Match? {
-        if (matches.isEmpty()) return null
-        val live = matches.firstOrNull { it.status.uppercase(Locale.US) in setOf("1H", "2H", "HT", "LIVE", "IN PLAY", "BT", "ET", "P") }
-        if (live != null) return live
-        val upcoming = matches.filter { it.utcMillis >= nowMillis - 2 * 3600_000L }
-        return upcoming.minByOrNull { kotlin.math.abs(it.utcMillis - nowMillis) } ?: matches.first()
+    private fun isLive(m: Match) = m.status.uppercase(Locale.US) in setOf("1H", "2H", "HT", "LIVE", "IN PLAY", "BT", "ET", "P")
+    private fun isFinished(m: Match) = m.status.uppercase(Locale.US) in setOf("FT", "AET", "PEN", "FINISHED")
+
+    /** Pick matches to show now: live, finished within 2h, then nearest upcoming. */
+    fun pick(matches: List<Match>, nowMillis: Long): Match? = pickAll(matches, nowMillis).firstOrNull()
+
+    fun pickAll(matches: List<Match>, nowMillis: Long): List<Match> {
+        if (matches.isEmpty()) return emptyList()
+        val live = matches.filter { isLive(it) }.sortedBy { it.utcMillis }
+        val finishedRecent = matches.filter { isFinished(it) && it.utcMillis >= nowMillis - 4 * 3600_000L }.sortedByDescending { it.utcMillis }
+        val upcoming = matches.filter { !isLive(it) && !isFinished(it) && it.utcMillis >= nowMillis - 30 * 60_000L }.sortedBy { it.utcMillis }
+        val out = (live + finishedRecent + upcoming).distinct()
+        return out.ifEmpty { matches.sortedByDescending { it.utcMillis }.take(1) }
     }
 
     /** Serialize/deserialize selected league IDs as a comma string. */

@@ -6146,7 +6146,7 @@ class MainActivity : Activity() {
     private val newsTick = object : Runnable {
         override fun run() {
             rotateNews()
-            if (prefs.getBoolean("show_soccer", false) && prefs.getString("soccer_source","thesportsdb") == "google") showSoccer()
+            if (prefs.getBoolean("show_soccer", false)) showSoccer()
             ui.postDelayed(this, 8000L)
         }
     }
@@ -6245,7 +6245,51 @@ class MainActivity : Activity() {
         if (newsIndex >= items.size) newsIndex = 0
         view.text = items[newsIndex]
         applyInfoBg(view, findViewById<TextView>(R.id.date).currentTextColor)
+        view.setOnClickListener { showNewsDialog(items) }
         view.visibility = View.VISIBLE
+    }
+
+    private fun showNewsDialog(items: List<String> = loadNewsCache()) {
+        if (items.isEmpty()) return
+        val d = android.app.Dialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#F21A1A1A"))
+            setPadding(dp(20), dp(16), dp(20), dp(20))
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val title = TextView(this).apply {
+            text = getString(R.string.news_headlines)
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val close = TextView(this).apply {
+            text = "✕"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            isFocusable = true
+            isClickable = true
+            contentDescription = getString(android.R.string.cancel)
+            setOnClickListener { d.dismiss() }
+        }
+        top.addView(title); top.addView(close)
+        val idx = if (newsIndex < items.size) newsIndex else 0
+        val body = TextView(this).apply {
+            text = items[idx]
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(16), 0, 0)
+            maxLines = 10
+        }
+        root.addView(top); root.addView(body)
+        d.setContentView(root)
+        d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.72).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        d.setCanceledOnTouchOutside(true)
+        d.show()
+        close.requestFocus()
     }
 
     private fun rotateNews() {
@@ -6392,7 +6436,7 @@ class MainActivity : Activity() {
     private val soccerTick = object : Runnable {
         override fun run() {
             refreshSoccer()
-            ui.postDelayed(this, 45 * 60_000L)
+            ui.postDelayed(this, 10 * 60_000L)
         }
     }
 
@@ -6505,8 +6549,9 @@ class MainActivity : Activity() {
             if (items.isEmpty()) null else items[((System.currentTimeMillis() / 8000L) % items.size).toInt()]
         } else {
             val matches = loadSoccerCache()
-            val pick = Soccer.pick(matches, System.currentTimeMillis())
-            if (pick == null) null else {
+            val picks = Soccer.pickAll(matches, System.currentTimeMillis())
+            if (picks.isEmpty()) null else {
+                val pick = picks[((System.currentTimeMillis() / 8000L) % picks.size).toInt()]
                 val zone = java.time.ZoneId.systemDefault()
                 val locale = java.util.Locale.getDefault()
                 Soccer.formatLine(pick, System.currentTimeMillis(), zone, locale,
