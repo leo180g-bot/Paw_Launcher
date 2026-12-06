@@ -2996,6 +2996,25 @@ class MainActivity : Activity() {
                     renderSettings(R.string.news_sources)
                 }
             },
+            R.string.info_bg_color to Triple(getString(R.string.info_bg_color), when (prefs.getString("info_bg_color","none")) {
+                "black" -> getString(R.string.bg_black)
+                "dark" -> getString(R.string.bg_dark)
+                "white" -> getString(R.string.bg_white)
+                else -> getString(R.string.bg_none)
+            }) {
+                val opts = listOf("none" to getString(R.string.bg_none), "black" to getString(R.string.bg_black), "dark" to getString(R.string.bg_dark), "white" to getString(R.string.bg_white))
+                val cur = prefs.getString("info_bg_color","none")
+                showPage(getString(R.string.info_bg_color), opts.map { (k,name) -> page(name, if (k==cur) CHOSEN else "") {
+                    prefs.edit().putString("info_bg_color", k).apply(); showNews(); showSoccer(); renderSettings(R.string.info_bg_color)
+                } }, maxOf(0, opts.indexOfFirst { it.first==cur })) { renderSettings(R.string.info_bg_color) }
+            },
+            R.string.info_bg_alpha to Triple(getString(R.string.info_bg_alpha), "${prefs.getInt("info_bg_alpha",50)}%") {
+                val opts = listOf(0,20,40,50,60,80,100)
+                val cur = prefs.getInt("info_bg_alpha",50)
+                showPage(getString(R.string.info_bg_alpha), opts.map { v -> page("$v%", if (v==cur) CHOSEN else "") {
+                    prefs.edit().putInt("info_bg_alpha", v).apply(); showNews(); showSoccer(); renderSettings(R.string.info_bg_alpha)
+                } }, maxOf(0, opts.indexOf(cur))) { renderSettings(R.string.info_bg_alpha) }
+            },
             R.string.soccer_matches to Triple(getString(R.string.soccer_matches), toggle(prefs.getBoolean("show_soccer", false))) {
                 val on = !prefs.getBoolean("show_soccer", false)
                 prefs.edit().putBoolean("show_soccer", on).apply()
@@ -3091,6 +3110,7 @@ class MainActivity : Activity() {
                     R.string.weather, R.string.weather_units, R.string.weather_location, R.string.weather_extended,
                     R.string.world_clock, R.string.timer,
                     R.string.news_headlines, R.string.news_sources,
+                    R.string.info_bg_color, R.string.info_bg_alpha,
                     R.string.soccer_matches,
                     R.string.soccer_leagues.takeIf { prefs.getBoolean("show_soccer", false) },
                     R.string.soccer_source.takeIf { prefs.getBoolean("show_soccer", false) },
@@ -6186,11 +6206,31 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun applyInfoBg(view: TextView) {
+        val color = when (prefs.getString("info_bg_color", "none")) {
+            "black" -> Color.BLACK
+            "dark" -> Color.parseColor("#444444")
+            "white" -> Color.WHITE
+            else -> 0
+        }
+        if (color == 0) {
+            view.setBackgroundColor(Color.TRANSPARENT)
+            view.setPadding(0, 0, 0, 0)
+            return
+        }
+        val alphaPct = prefs.getInt("info_bg_alpha", 50).coerceIn(0, 100)
+        val a = (alphaPct * 255 / 100)
+        view.setBackgroundColor(Color.argb(a, Color.red(color), Color.green(color), Color.blue(color)))
+        val padH = dp(8); val padV = dp(3)
+        view.setPadding(padH, padV, padH, padV)
+    }
+
     private fun showNews(items: List<String> = loadNewsCache()) {
         val view = findViewById<TextView>(R.id.newsTicker)
         if (!newsEnabled() || items.isEmpty()) { view.visibility = View.GONE; return }
         if (newsIndex >= items.size) newsIndex = 0
         view.text = items[newsIndex]
+        applyInfoBg(view)
         view.visibility = View.VISIBLE
     }
 
@@ -6481,6 +6521,7 @@ class MainActivity : Activity() {
         val icon = getDrawable(R.drawable.ic_soccer)!!.mutate().apply { setBounds(0, 0, dp((size + 2).toInt()), dp((size + 2).toInt())) }
         view.setCompoundDrawablesRelative(icon, null, null, null)
         view.compoundDrawableTintList = ColorStateList.valueOf(chosen)
+        applyInfoBg(view)
         view.visibility = View.VISIBLE
         view.post { fitInk() }
     }

@@ -86,6 +86,12 @@
     <string name="weather">Clima</string>
     <string name="weather_units">Unidades</string>
     <string name="soccer_matches">Próximos partidos</string>
+    <string name="info_bg_color">Fondo del texto informativo</string>
+    <string name="info_bg_alpha">Transparencia del fondo</string>
+    <string name="bg_none">Ninguno</string>
+    <string name="bg_black">Negro</string>
+    <string name="bg_dark">Gris oscuro</string>
+    <string name="bg_white">Blanco</string>
     <string name="soccer_source">Fuente de partidos</string>
     <string name="soccer_source_thesportsdb">TheSportsDB (calendario)</string>
     <string name="soccer_source_google">Google Noticias (titulares)</string>

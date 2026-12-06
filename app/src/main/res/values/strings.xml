@@ -115,6 +115,12 @@
     <string name="weather">Weather</string>
     <string name="weather_units">Units</string>
     <string name="soccer_matches">Upcoming matches</string>
+    <string name="info_bg_color">Info text background</string>
+    <string name="info_bg_alpha">Background transparency</string>
+    <string name="bg_none">None</string>
+    <string name="bg_black">Black</string>
+    <string name="bg_dark">Dark gray</string>
+    <string name="bg_white">White</string>
     <string name="soccer_source">Match source</string>
     <string name="soccer_source_thesportsdb">TheSportsDB (schedule)</string>
     <string name="soccer_source_google">Google News (headlines)</string>
