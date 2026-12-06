@@ -52,6 +52,11 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - Top icons use a smaller, lighter shadow over wallpapers.
 - Continue Watching shows Watch Next on Philips TVs with Android 12. Before, the row stayed empty (#265).
 
+## 1.7.9
+
+- Fondo informativo: contraste automático del texto.
+- Actualizaciones: cada 6 horas y al iniciar el sistema.
+
 ## 1.7.8
 
 - Fondo y transparencia para textos informativos (noticias y partidos).

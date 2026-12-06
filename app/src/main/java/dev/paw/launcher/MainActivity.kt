@@ -5720,7 +5720,10 @@ class MainActivity : Activity() {
     private fun availableUpdate() = prefs.getString("upd_ver", null)?.takeIf { newerVersion(it, myVersion()) }
 
     private fun checkUpdate(force: Boolean) {
-        if (checking || !force && System.currentTimeMillis() - prefs.getLong("upd_time", 0) < 24 * 3600_000L) return
+        val boot = android.os.SystemClock.elapsedRealtime()
+        val newBoot = boot < prefs.getLong("boot_mark", Long.MAX_VALUE)
+        if (newBoot) prefs.edit().putLong("boot_mark", boot).apply()
+        if (checking || !force && !newBoot && System.currentTimeMillis() - prefs.getLong("upd_time", 0) < 6 * 3600_000L) return
         checking = true
         if (force) renderSettings(R.string.updates)
         io.execute {
@@ -6206,7 +6209,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun applyInfoBg(view: TextView) {
+    private fun applyInfoBg(view: TextView, defaultFg: Int? = null) {
         val color = when (prefs.getString("info_bg_color", "none")) {
             "black" -> Color.BLACK
             "dark" -> Color.parseColor("#444444")
@@ -6216,6 +6219,7 @@ class MainActivity : Activity() {
         if (color == 0) {
             view.setBackgroundColor(Color.TRANSPARENT)
             view.setPadding(0, 0, 0, 0)
+            if (defaultFg != null) view.setTextColor(defaultFg)
             return
         }
         val alphaPct = prefs.getInt("info_bg_alpha", 50).coerceIn(0, 100)
@@ -6223,6 +6227,16 @@ class MainActivity : Activity() {
         view.setBackgroundColor(Color.argb(a, Color.red(color), Color.green(color), Color.blue(color)))
         val padH = dp(8); val padV = dp(3)
         view.setPadding(padH, padV, padH, padV)
+        // Ensure readable text on configured background.
+        val fg = when (prefs.getString("info_bg_color", "none")) {
+            "white" -> Color.BLACK
+            "black", "dark" -> Color.WHITE
+            else -> defaultFg
+        }
+        if (fg != null) {
+            view.setTextColor(fg)
+            view.compoundDrawableTintList = ColorStateList.valueOf(fg)
+        }
     }
 
     private fun showNews(items: List<String> = loadNewsCache()) {
@@ -6230,7 +6244,7 @@ class MainActivity : Activity() {
         if (!newsEnabled() || items.isEmpty()) { view.visibility = View.GONE; return }
         if (newsIndex >= items.size) newsIndex = 0
         view.text = items[newsIndex]
-        applyInfoBg(view)
+        applyInfoBg(view, findViewById<TextView>(R.id.date).currentTextColor)
         view.visibility = View.VISIBLE
     }
 
@@ -6521,7 +6535,7 @@ class MainActivity : Activity() {
         val icon = getDrawable(R.drawable.ic_soccer)!!.mutate().apply { setBounds(0, 0, dp((size + 2).toInt()), dp((size + 2).toInt())) }
         view.setCompoundDrawablesRelative(icon, null, null, null)
         view.compoundDrawableTintList = ColorStateList.valueOf(chosen)
-        applyInfoBg(view)
+        applyInfoBg(view, chosen)
         view.visibility = View.VISIBLE
         view.post { fitInk() }
     }
