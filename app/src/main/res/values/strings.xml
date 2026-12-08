@@ -492,4 +492,5 @@
     <string name="time_format_tokens">Use HH for 24-hour time, h and a for 12-hour time, and mm for minutes.</string>
     <string name="clock_format_preview">Preview: %1$s</string>
     <string name="clock_format_invalid">Use a valid pattern, for example %1$s.</string>
+    <string name="usb_storage">USB / Storage</string>
 </resources>

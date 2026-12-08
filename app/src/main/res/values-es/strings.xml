@@ -365,4 +365,5 @@
     <string name="paw_rotate">Fondos Paw (rotar)</string>
     <string name="paw_rotate_random">Orden aleatorio</string>
     <string name="paw_rotate_choose">Elegir fondos</string>
+    <string name="usb_storage">USB / Almacenamiento</string>
 </resources>

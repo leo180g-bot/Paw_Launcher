@@ -73,6 +73,16 @@
                 android:src="@drawable/ic_wifi" />
 
             <ImageView
+                android:id="@+id/usbButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/usb_storage"
+                android:focusable="true"
+                android:padding="8dp"
+                android:src="@drawable/ic_usb" />
+
+            <ImageView
                 android:id="@+id/sourcesButton"
                 android:layout_width="36dp"
                 android:layout_height="36dp"

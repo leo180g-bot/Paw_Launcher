@@ -476,6 +476,7 @@ class MainActivity : Activity() {
         for ((id, action) in listOf<Pair<Int, () -> Unit>>(
             R.id.searchButton to { openSearch() },
             R.id.wifi to { unlock { openSettings(Settings.ACTION_WIFI_SETTINGS) } },
+            R.id.usbButton to { openUsbExplorer() },
             R.id.sourcesButton to { showSources(findViewById(R.id.sourcesButton)) },
             R.id.allAppsButton to { openAllApps() },
             R.id.systemSettings to { unlock { openSettings(Settings.ACTION_SETTINGS) } },
@@ -3914,6 +3915,98 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun storageRoots(): List<Pair<String, File>> {
+        val out = linkedMapOf<String, Pair<String, File>>()
+        fun add(name: String, f: File?) {
+            if (f == null) return
+            val p = try { f.canonicalFile } catch (_: Exception) { f }
+            if (p.exists() && p.canRead()) out[p.path] = name to p
+        }
+        try {
+            val dirs = getExternalFilesDirs(null)
+            dirs?.forEachIndexed { i, f ->
+                if (f == null) return@forEachIndexed
+                val root = f.parentFile?.parentFile?.parentFile?.parentFile ?: return@forEachIndexed
+                val name = if (i == 0) "Internal" else (root.name.ifBlank { "USB" })
+                add(name, root)
+            }
+        } catch (_: Exception) { }
+        add("USB", File("/mnt/media_rw"))
+        // Expand /storage children (actual mounted volumes)
+        val storage = File("/storage")
+        storage.listFiles()?.sortedBy { it.name }?.forEach { f ->
+            val name = when {
+                f.name.equals("emulated", true) -> "Internal"
+                f.name.equals("self", true) -> null
+                else -> "USB ${f.name}"
+            }
+            if (name != null) add(name, f)
+        }
+        add("Storage", storage)
+        return out.values.toList()
+    }
+
+    private fun openUsbExplorer() {
+        val roots = storageRoots().filter { it.second.exists() && it.second.canRead() }
+        if (roots.isEmpty()) {
+            toast(getString(R.string.usb_storage))
+            return
+        }
+        val rows = roots.map { (name, dir) ->
+            page(name, dir.path) { browsePath(dir, name) }
+        }
+        showPage(getString(R.string.usb_storage), rows, 0, back = null)
+    }
+
+    private fun browsePath(dir: File, title: String) {
+        val files = try {
+            dir.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })) ?: emptyList()
+        } catch (_: Exception) { emptyList<File>() }
+        val rows = ArrayList<Triple<String, String, () -> Unit>>()
+        dir.parentFile?.let { parent ->
+            rows += page("..", parent.path) { browsePath(parent, parent.name.ifBlank { parent.path }) }
+        }
+        files.take(200).forEach { f ->
+            val label = if (f.isDirectory) "📁 ${f.name}" else f.name
+            val sub = if (f.isDirectory) "" else formatBytes(f.length())
+            rows += page(label, sub) {
+                if (f.isDirectory) browsePath(f, f.name)
+                else openUsbFile(f)
+            }
+        }
+        if (rows.isEmpty()) rows += page(getString(R.string.none_hidden), "") {}
+        showPage(title, rows, 0, back = { if (dir.parentFile != null) openUsbExplorer() else openUsbExplorer() })
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes < 1024) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024) return String.format("%.1f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024) return String.format("%.1f MB", mb)
+        val gb = mb / 1024.0
+        return String.format("%.2f GB", gb)
+    }
+
+    private fun openUsbFile(file: File) {
+        val mime = when (file.extension.lowercase()) {
+            "jpg","jpeg","png","webp","gif" -> "image/*"
+            "mp4","mkv","webm","avi","mov" -> "video/*"
+            "mp3","wav","ogg","m4a","flac" -> "audio/*"
+            "apk" -> "application/vnd.android.package-archive"
+            "pdf" -> "application/pdf"
+            "txt","log","json","xml" -> "text/plain"
+            else -> "*/*"
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.fromFile(file), mime)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(intent)
+        } catch (_: Exception) {
+            toast(file.path)
+        }
+    }
+
     private fun openSearch() {
         val intents = listOf(
             Intent("android.search.action.GLOBAL_SEARCH"),
@@ -4702,7 +4795,7 @@ class MainActivity : Activity() {
     // ---------- the top bar: hold OK on an icon to move it, hide it, or add one back ----------
 
     /** The bar's icons in their default order, with the key each is saved under. */
-    private val TOP_KEYS = linkedMapOf(R.id.wifi to "wifi", R.id.sourcesButton to "sources", R.id.allAppsButton to "apps",
+    private val TOP_KEYS = linkedMapOf(R.id.wifi to "wifi", R.id.usbButton to "usb", R.id.sourcesButton to "sources", R.id.allAppsButton to "apps",
         R.id.systemSettings to "system", R.id.launcherSettings to "plume", R.id.powerButton to "power")
 
     private var movingTop: View? = null // the icon being moved, while Left and Right slide it
