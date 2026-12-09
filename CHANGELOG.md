@@ -52,6 +52,12 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - Top icons use a smaller, lighter shadow over wallpapers.
 - Continue Watching shows Watch Next on Philips TVs with Android 12. Before, the row stayed empty (#265).
 
+## 1.7.13
+
+- Estado visible en pantalla de actualizaciones.
+- Intervalo de refresco configurable para noticias y partidos.
+- Mejoras de compatibilidad/USB y notas de compatibilidad en README.
+
 ## 1.7.12
 
 - Explorador básico de USB/almacenamiento y botón en la barra superior.

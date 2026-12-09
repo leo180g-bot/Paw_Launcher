@@ -366,4 +366,10 @@
     <string name="paw_rotate_random">Orden aleatorio</string>
     <string name="paw_rotate_choose">Elegir fondos</string>
     <string name="usb_storage">USB / Almacenamiento</string>
+    <string name="news_refresh_min">Actualizar noticias (min)</string>
+    <string name="soccer_refresh_min">Actualizar partidos (min)</string>
+    <string name="checking_update">Buscando actualizaciones...</string>
+    <string name="downloading_update">Descargando actualización...</string>
+    <string name="update_available">Actualización disponible: %1$s</string>
+    <string name="up_to_date">Paw Launcher está actualizado.</string>
 </resources>

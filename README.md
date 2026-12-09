@@ -45,6 +45,16 @@ Los MP4 del protector de pantalla se leen desde:
 
 Puedes copiar ahí tus videos MP4.
 
+## Compatibilidad
+
+- **Paw_Launcher.apk**: Android 8.0+ (minSdk 26).
+- **Paw_Launcher-android7.apk**: Android 7.0+ (minSdk 24, desugaring).
+
+Probado en X88Pro13 (rk3528, Android 13). En otros dispositivos pueden variar:
+- Canales/Recomendados Android TV (`TvContract`)
+- Acceso a USB/almacenamiento según fabricante/versión Android
+- Comportamiento de botón Home/servicios del sistema
+
 ## Nota
 
 Proyecto personal para una TV Box específica. Puede servir como referencia para quienes tengan necesidades similares.

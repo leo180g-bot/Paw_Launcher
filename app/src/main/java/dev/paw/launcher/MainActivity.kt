@@ -476,14 +476,14 @@ class MainActivity : Activity() {
         for ((id, action) in listOf<Pair<Int, () -> Unit>>(
             R.id.searchButton to { openSearch() },
             R.id.wifi to { unlock { openSettings(Settings.ACTION_WIFI_SETTINGS) } },
-            R.id.usbButton to { openUsbExplorer() },
+            R.id.usbButton to { openUsbManager() },
             R.id.sourcesButton to { showSources(findViewById(R.id.sourcesButton)) },
             R.id.allAppsButton to { openAllApps() },
             R.id.systemSettings to { unlock { openSettings(Settings.ACTION_SETTINGS) } },
             R.id.launcherSettings to { unlock { openLauncherSettings() } },
             R.id.powerButton to { powerDialog() },
         )) findViewById<ImageView>(id).apply {
-            setColorFilter(fg)
+            if (id != R.id.usbButton) setColorFilter(fg)
             val isSearch = id == R.id.searchButton
             val ring = GradientDrawable().apply {
                 if (isSearch) { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(20).toFloat() }
@@ -500,7 +500,7 @@ class MainActivity : Activity() {
                 ring.setColor(if (!focused) (if (isSearch) 0x33FFFFFF else 0) else if (disc) glassLook().tile(lit = true) else if (dark) DARK_CARD_LIT[0] else Color.WHITE)
                 if (focused && disc) glass.add(v, if (isSearch) dp(20).toFloat() else v.width / 2f) else glass.remove(v)
                 if (disc) glass.kick(260) // the disc grows with the icon
-                setColorFilter(if (focused) fg else iconInk)
+                if (id == R.id.usbButton) updateUsbIcon() else setColorFilter(if (focused) fg else iconInk)
                 animate().scaleX(if (focused) 1.15f else 1f).scaleY(if (focused) 1.15f else 1f)
                     .setDuration(160).setInterpolator(DECELERATE).start()
             }
@@ -573,6 +573,7 @@ class MainActivity : Activity() {
         showWeather()
         ui.removeCallbacks(weatherTick)
         ui.post(weatherTick)
+        updateUsbIcon()
         showWorldClock()
         showTimer()
         ui.removeCallbacks(worldClockTick)
@@ -1169,7 +1170,9 @@ class MainActivity : Activity() {
         val icons = topIcons() + findViewById<ImageView>(R.id.searchButton)
         iconInk = inkBehind(icons)
         for (v in icons) {
-            if (!v.isFocused) v.setColorFilter(iconInk)
+            if (!v.isFocused) {
+                if (v.id == R.id.usbButton) updateUsbIcon() else v.setColorFilter(iconInk)
+            }
             iconShadow(v)
         }
         val names = findViewById<LinearLayout>(R.id.nameRow).let { row -> (0 until row.childCount).map { row.getChildAt(it) as TextView } }
@@ -2997,6 +3000,13 @@ class MainActivity : Activity() {
                     renderSettings(R.string.news_sources)
                 }
             },
+            R.string.news_refresh_min to Triple(getString(R.string.news_refresh_min), "${prefs.getInt("news_refresh_min",30)} min") {
+                val opts = listOf(5,10,15,30,60)
+                val cur = prefs.getInt("news_refresh_min",30)
+                showPage(getString(R.string.news_refresh_min), opts.map { v -> page("$v min", if (v==cur) CHOSEN else "") {
+                    prefs.edit().putInt("news_refresh_min", v).apply(); refreshNews(force=true); renderSettings(R.string.news_refresh_min)
+                } }, maxOf(0, opts.indexOf(cur))) { renderSettings(R.string.news_headlines) }
+            },
             R.string.info_bg_color to Triple(getString(R.string.info_bg_color), when (prefs.getString("info_bg_color","none")) {
                 "black" -> getString(R.string.bg_black)
                 "dark" -> getString(R.string.bg_dark)
@@ -3035,6 +3045,13 @@ class MainActivity : Activity() {
                 prefs.edit().putString("soccer_source", next).remove("soccer_cache").remove("soccer_cache_for").remove("soccer_time").apply()
                 ui.removeCallbacks(soccerTick); ui.post(soccerTick)
                 renderSettings(R.string.soccer_source)
+            },
+            R.string.soccer_refresh_min to Triple(getString(R.string.soccer_refresh_min), "${prefs.getInt("soccer_refresh_min",10)} min") {
+                val opts = listOf(5,10,15,30,60)
+                val cur = prefs.getInt("soccer_refresh_min",10)
+                showPage(getString(R.string.soccer_refresh_min), opts.map { v -> page("$v min", if (v==cur) CHOSEN else "") {
+                    prefs.edit().putInt("soccer_refresh_min", v).apply(); ui.removeCallbacks(soccerTick); ui.post(soccerTick); renderSettings(R.string.soccer_refresh_min)
+                } }, maxOf(0, opts.indexOf(cur))) { renderSettings(R.string.soccer_matches) }
             },
             R.string.soccer_text_color to Triple(getString(R.string.soccer_text_color), soccerColorName()) { pickSoccerColor() },
             R.string.soccer_text_size to Triple(getString(R.string.soccer_text_size), soccerSizeName()) { pickSoccerTextSize() },
@@ -3110,11 +3127,12 @@ class MainActivity : Activity() {
                 listOfNotNull(R.string.clock_style, R.string.clock_size, R.string.date_format, R.string.time_format,
                     R.string.weather, R.string.weather_units, R.string.weather_location, R.string.weather_extended,
                     R.string.world_clock, R.string.timer,
-                    R.string.news_headlines, R.string.news_sources,
+                    R.string.news_headlines, R.string.news_sources, R.string.news_refresh_min,
                     R.string.info_bg_color, R.string.info_bg_alpha,
                     R.string.soccer_matches,
                     R.string.soccer_leagues.takeIf { prefs.getBoolean("show_soccer", false) },
                     R.string.soccer_source.takeIf { prefs.getBoolean("show_soccer", false) },
+                    R.string.soccer_refresh_min.takeIf { prefs.getBoolean("show_soccer", false) },
                     R.string.soccer_text_color.takeIf { prefs.getBoolean("show_soccer", false) },
                     R.string.soccer_text_size.takeIf { prefs.getBoolean("show_soccer", false) })),
             Triple(R.string.section_screensaver, rows[R.string.screensaver]!!.second, listOf(R.string.screensaver, R.string.download_screensaver_videos, R.string.test_screensaver, R.string.screensaver_timing, R.string.screensaver_sound, R.string.screensaver_volume)),
@@ -3913,6 +3931,42 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }
+    }
+
+    private fun hasUsbStorage(): Boolean {
+        return try {
+            val dirs = getExternalFilesDirs(null)
+            if (dirs != null && dirs.count { it != null } > 1) return true
+            val storage = File("/storage")
+            storage.listFiles()?.any { f ->
+                f.isDirectory && !f.name.equals("emulated", true) && !f.name.equals("self", true) && f.canRead()
+            } == true
+        } catch (_: Exception) { false }
+    }
+
+    private fun updateUsbIcon() {
+        val v = findViewById<ImageView>(R.id.usbButton) ?: return
+        val connected = hasUsbStorage()
+        val color = if (connected) Color.parseColor("#E53935") else Color.BLACK
+        v.setColorFilter(color)
+        v.alpha = if (connected) 1f else 0.85f
+    }
+
+    private fun openUsbManager() {
+        val intents = listOf(
+            Intent("android.intent.action.VIEW").setType("resource/folder"),
+            Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse("content://com.android.externalstorage.documents/root/primary"), "vnd.android.document/root"),
+            Intent("com.android.documentsui.action.BROWSE"),
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_FILES)
+        )
+        for (i in intents) {
+            try {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (i.resolveActivity(packageManager) != null) { startActivity(i); return }
+            } catch (_: Exception) { }
+        }
+        // Fallback to built-in explorer
+        openUsbExplorer()
     }
 
     private fun storageRoots(): List<Pair<String, File>> {
@@ -5818,7 +5872,7 @@ class MainActivity : Activity() {
         if (newBoot) prefs.edit().putLong("boot_mark", boot).apply()
         if (checking || !force && !newBoot && System.currentTimeMillis() - prefs.getLong("upd_time", 0) < 6 * 3600_000L) return
         checking = true
-        if (force) renderSettings(R.string.updates)
+        if (force && settingsScrim.visibility == View.VISIBLE) showUpdates()
         io.execute {
             val latest = try {
                 getJson("https://api.github.com/repos/$REPO/releases/latest").getString("tag_name").removePrefix("v")
@@ -5838,7 +5892,8 @@ class MainActivity : Activity() {
                     toast(if (latest == null) getString(R.string.update_check_failed) else getString(R.string.up_to_date_toast))
                 }
                 updateBadge()
-                if (settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.updates)
+                if (settingsScrim.visibility == View.VISIBLE && findViewById<TextView>(R.id.settingsTitle).text.toString() == getString(R.string.whats_new_title, myVersion())) showUpdates()
+                else if (settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.updates)
             }
         }
     }
@@ -5909,10 +5964,16 @@ class MainActivity : Activity() {
         prefs.edit().putString("seen_notes", myVersion()).apply()
         updateBadge()
         val ver = availableUpdate()
+        val status = when {
+            updating -> getString(R.string.downloading_update)
+            checking -> getString(R.string.checking_update)
+            ver != null -> getString(R.string.update_available, ver)
+            else -> getString(R.string.up_to_date)
+        }
         showPage(getString(R.string.whats_new_title, myVersion()), listOf(
             if (ver != null) page(getString(R.string.install_update, ver)) { installUpdate(ver) }
             else page(getString(R.string.check_updates)) { checkUpdate(force = true) },
-        ), back = { openLauncherSettings(R.string.updates) })
+        ), 0, top = label(status, 14f).apply { maxLines = 3; ellipsize = null; setPadding(dp(14), dp(4), dp(14), dp(8)) }, back = { openLauncherSettings(R.string.updates) })
         // Focusable, lit on focus, so Down walks through notes longer than the panel and it scrolls along.
         getString(R.string.whats_new).split('\n').forEach {
             if (it.startsWith("#")) {
@@ -5974,7 +6035,7 @@ class MainActivity : Activity() {
             return openSettings(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
         }
         updating = true
-        renderSettings(R.string.updates)
+        if (settingsScrim.visibility == View.VISIBLE) showUpdates()
         val installer = packageManager.packageInstaller
         val apk = File(cacheDir, ApkProvider.NAME)
         io.execute {
@@ -6017,7 +6078,10 @@ class MainActivity : Activity() {
                     updating = false
                     toast(getString(R.string.update_download_failed), long = true)
                 }
-                if (settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.updates)
+                if (settingsScrim.visibility == View.VISIBLE) {
+                    if (findViewById<TextView>(R.id.settingsTitle).text.toString() == getString(R.string.whats_new_title, myVersion())) showUpdates()
+                    else renderSettings(R.string.updates)
+                }
             }
         }
     }
@@ -6240,6 +6304,7 @@ class MainActivity : Activity() {
         override fun run() {
             rotateNews()
             if (prefs.getBoolean("show_soccer", false)) showSoccer()
+            updateUsbIcon()
             ui.postDelayed(this, 8000L)
         }
     }
@@ -6262,8 +6327,9 @@ class MainActivity : Activity() {
 
     private fun refreshNews(force: Boolean = false) {
         if (!newsEnabled()) { ui.post { showNews() }; return }
+        val refreshMin = prefs.getInt("news_refresh_min", 30)
         val age = System.currentTimeMillis() - prefs.getLong("news_time", 0L)
-        if (!force && age < 30 * 60_000L && loadNewsCache().isNotEmpty()) { ui.post { showNews() }; return }
+        if (!force && age < refreshMin * 60_000L && loadNewsCache().isNotEmpty()) { ui.post { showNews() }; return }
         Thread {
             val items = mutableListOf<String>()
             for ((name, url) in selectedNewsSources()) {
@@ -6529,7 +6595,8 @@ class MainActivity : Activity() {
     private val soccerTick = object : Runnable {
         override fun run() {
             refreshSoccer()
-            ui.postDelayed(this, 10 * 60_000L)
+            val min = prefs.getInt("soccer_refresh_min", 10)
+            ui.postDelayed(this, min * 60_000L)
         }
     }
 
@@ -6542,8 +6609,9 @@ class MainActivity : Activity() {
         val source = prefs.getString("soccer_source", "thesportsdb") ?: "thesportsdb"
         val cacheKey = source + "|" + Soccer.encode(leagues)
         val last = prefs.getString("soccer_cache_for", null)
+        val refreshMin = prefs.getInt("soccer_refresh_min", 10)
         val age = System.currentTimeMillis() - prefs.getLong("soccer_time", 0)
-        if (cacheKey == last && age < 30 * 60_000L && (!prefs.getString("soccer_cache", null).isNullOrEmpty() || !prefs.getString("soccer_google_cache", null).isNullOrEmpty())) {
+        if (cacheKey == last && age < refreshMin * 60_000L && (!prefs.getString("soccer_cache", null).isNullOrEmpty() || !prefs.getString("soccer_google_cache", null).isNullOrEmpty())) {
             ui.post { if (!isDestroyed) showSoccer() }
             return
         }

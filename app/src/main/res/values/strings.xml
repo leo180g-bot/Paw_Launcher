@@ -493,4 +493,10 @@
     <string name="clock_format_preview">Preview: %1$s</string>
     <string name="clock_format_invalid">Use a valid pattern, for example %1$s.</string>
     <string name="usb_storage">USB / Storage</string>
+    <string name="news_refresh_min">News refresh (min)</string>
+    <string name="soccer_refresh_min">Matches refresh (min)</string>
+    <string name="checking_update">Checking for updates...</string>
+    <string name="downloading_update">Downloading update...</string>
+    <string name="update_available">Update available: %1$s</string>
+    <string name="up_to_date">Paw Launcher is up to date.</string>
 </resources>
