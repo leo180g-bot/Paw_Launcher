@@ -401,7 +401,10 @@ class MainActivity : Activity() {
         }
 
         override fun onLost(n: Network) {
-            ui.post { showNet(null) }
+            ui.post {
+                if (isDestroyed) return@post
+                showNet(null)
+            }
         }
     }
 
@@ -585,6 +588,7 @@ class MainActivity : Activity() {
         showSoccer()
         ui.removeCallbacks(soccerTick)
         ui.post(soccerTick)
+        ui.removeCallbacks(themeTick)
         ui.postDelayed(themeTick, 60_000L)
         ui.removeCallbacks(wallpaperTick)
         ui.post(wallpaperTick)
@@ -637,6 +641,8 @@ class MainActivity : Activity() {
             ui.removeCallbacks(refreshIfDirty)
             ui.removeCallbacks(weatherTick)
             ui.removeCallbacks(soccerTick)
+            ui.removeCallbacks(worldClockTick)
+            ui.removeCallbacks(newsTick)
             ui.removeCallbacks(themeTick)
             ui.removeCallbacks(wallpaperTick)
             if (editing) endEdit()
@@ -3929,7 +3935,11 @@ class MainActivity : Activity() {
         try {
             startActivity(Intent(action, data))
         } catch (e: Exception) {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (_: Exception) {
+                toast(getString(R.string.tv_sources_failed))
+            }
         }
     }
 

@@ -126,7 +126,7 @@ internal fun downloadVideoScene(item: VideoScene, destination: File, cancelled: 
         connection = (URL(item.url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 30_000
-            instanceFollowRedirects = false
+            instanceFollowRedirects = true
         }
         if (connection.responseCode != 200 || connection.contentLengthLong !in 1..VIDEO_LIMIT) return false
         val needed = connection.contentLengthLong + 20L * 1024 * 1024

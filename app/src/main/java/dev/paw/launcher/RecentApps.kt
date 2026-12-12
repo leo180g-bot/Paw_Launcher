@@ -57,7 +57,11 @@ internal object RecentPreviews {
     private fun file(c: Context, pkg: String) = File(dir(c), "$pkg.jpg").takeIf { packageName.matches(pkg) }
 
     fun put(c: Context, pkg: String, bmp: Bitmap) {
-        val out = file(c, pkg) ?: return
+        val out = file(c, pkg)
+        if (out == null) {
+            bmp.recycle()
+            return
+        }
         memory.put(pkg, bmp)
         io.execute {
             out.parentFile?.mkdirs()

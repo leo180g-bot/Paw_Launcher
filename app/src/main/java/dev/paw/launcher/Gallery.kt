@@ -192,7 +192,7 @@ private class GalleryShow(private val context: Context) : SurfaceHolder.Callback
     @Volatile private var current: Slide? = null
     @Volatile private var previous: Slide? = null
     @Volatile private var running = false
-    private var index = paintings.indices.random()
+    private var index = if (paintings.isEmpty()) 0 else paintings.indices.random()
     @Volatile private var advanceAt = 0L
     private var render: Thread? = null
 
@@ -214,6 +214,7 @@ private class GalleryShow(private val context: Context) : SurfaceHolder.Callback
     }
 
     fun step(by: Int) {
+        if (paintings.isEmpty() || !running) return
         index = (index + by + paintings.size) % paintings.size
         load(index)
     }
@@ -230,25 +231,36 @@ private class GalleryShow(private val context: Context) : SurfaceHolder.Callback
     }
 
     private fun load(i: Int) {
+        if (!running || i !in paintings.indices) return
         val p = paintings[i]
-        io.execute {
-            val bmp = try {
-                p.load()
-            } catch (e: Exception) {
-                null
-            } ?: return@execute
-            synchronized(lock) {
-                if (!running) { // dream ended while decoding
-                    bmp.recycle()
+        try {
+            io.execute {
+                if (!running) return@execute
+                val bmp = try {
+                    p.load()
+                } catch (e: Exception) {
+                    null
+                }
+                if (bmp == null) {
+                    // skip broken/missing image instead of getting stuck
+                    if (running && advanceAt == 0L) advanceAt = System.currentTimeMillis() + 1000
                     return@execute
                 }
-                previous?.bmp?.recycle() // stepped again mid-fade: that one won't be drawn any more
-                // The first painting fades up from black: keep that short or the screen just looks off.
-                val fade = if (current == null) FIRST_FADE_MS else FADE_MS
-                previous = current
-                current = Slide(bmp, p, System.currentTimeMillis(), fade)
-                advanceAt = System.currentTimeMillis() + HOLD_MS
+                synchronized(lock) {
+                    if (!running) { // dream ended while decoding
+                        bmp.recycle()
+                        return@execute
+                    }
+                    previous?.bmp?.recycle() // stepped again mid-fade: that one won't be drawn any more
+                    // The first painting fades up from black: keep that short or the screen just looks off.
+                    val fade = if (current == null) FIRST_FADE_MS else FADE_MS
+                    previous = current
+                    current = Slide(bmp, p, System.currentTimeMillis(), fade)
+                    advanceAt = System.currentTimeMillis() + HOLD_MS
+                }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // shutting down
         }
     }
 
