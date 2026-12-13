@@ -4570,6 +4570,16 @@ class MainActivity : Activity() {
      */
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (!ready) return super.dispatchKeyEvent(e)
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+            val sound = when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> android.view.SoundEffectConstants.NAVIGATION_UP
+                KeyEvent.KEYCODE_DPAD_DOWN -> android.view.SoundEffectConstants.NAVIGATION_DOWN
+                KeyEvent.KEYCODE_DPAD_LEFT -> android.view.SoundEffectConstants.NAVIGATION_LEFT
+                KeyEvent.KEYCODE_DPAD_RIGHT -> android.view.SoundEffectConstants.NAVIGATION_RIGHT
+                else -> null
+            }
+            if (sound != null) (currentFocus ?: window.decorView).playSoundEffect(sound)
+        }
         if (wallPreview != null) { // a picked wallpaper shown whole: any button brings the panel back
             if (e.action == KeyEvent.ACTION_UP) endWallPreview()
             return true

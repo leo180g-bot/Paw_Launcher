@@ -52,6 +52,10 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - Top icons use a smaller, lighter shadow over wallpapers.
 - Continue Watching shows Watch Next on Philips TVs with Android 12. Before, the row stayed empty (#265).
 
+## 1.7.15
+
+- Play a system navigation sound when you move with the remote in the menu.
+
 ## 1.7.14
 
 - Fix paused home-screen timers and network callbacks that could keep work running after pause or teardown.
