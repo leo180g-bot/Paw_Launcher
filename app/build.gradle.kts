@@ -25,8 +25,8 @@ android {
     defaultConfig {
         applicationId = "dev.paw.launcher"
         targetSdk = 36
-        versionCode = 25
-        versionName = "1.7.16"
+        versionCode = 26
+        versionName = "1.7.17"
         testInstrumentationRunner = "dev.paw.launcher.ActivityTest"
         // What's new: only this version's section of CHANGELOG.md ships, one entry per line, ** marks kept for bold.
         // A ### heading ships as a line that starts with #. A fix release (1.7.1) ships its x.y section after its own,
