@@ -558,6 +558,7 @@ class MainActivity : Activity() {
         openedFrom?.get()?.let { tile -> ui.post { if (tile.isAttachedToWindow) settleRow(tile) } }
         openedFrom = null
         ensureHomeService()
+        restoreScreensaver()
         if (!recentAppsRequested) homeSetupResumed()
         // Back from a screen that settings opened: settings again, on the same row (and the Home switch as it is now).
         val back = if (allAppsRequested) 0 else prefs.getInt("return_settings", 0)
@@ -5702,7 +5703,7 @@ class MainActivity : Activity() {
 
     /** Gallery on, with paintings ([folder] null, downloaded first if needed) or a folder of photos. */
     private fun useGallery(folder: String?) {
-        prefs.edit().putString("ss_folder", folder).apply()
+        prefs.edit().putString("ss_folder", folder).putBoolean("ss_use_gallery", true).apply()
         if (folder == null && !paintingsReady(this)) return downloadPaintings { useGallery(null) }
         if (folder != null) paintingsDir(this).deleteRecursively() // not needed for photos: give the space back
         if (galleryOn()) return
@@ -5719,8 +5720,21 @@ class MainActivity : Activity() {
     /** Back to whatever screensaver was set before Gallery. */
     private fun stopGallery() {
         if (checkSelfPermission(WRITE_SECURE) != PackageManager.PERMISSION_GRANTED) return openScreensaverSettings()
+        prefs.edit().putBoolean("ss_use_gallery", false).apply()
         Settings.Secure.putString(contentResolver, "screensaver_components", prefs.getString("prev_screensaver", "") ?: "")
         paintingsDir(this).deleteRecursively() // another screensaver is in charge: give the space back
+    }
+
+    /** Some TV boxes reset the active screensaver after reboot; restore Gallery if the user selected it. */
+    private fun restoreScreensaver() {
+        if (galleryOn()) {
+            if (!prefs.getBoolean("ss_use_gallery", false)) prefs.edit().putBoolean("ss_use_gallery", true).apply()
+            return
+        }
+        if (!prefs.getBoolean("ss_use_gallery", false)) return
+        if (checkSelfPermission(WRITE_SECURE) != PackageManager.PERMISSION_GRANTED) return
+        Settings.Secure.putString(contentResolver, "screensaver_components", gallery())
+        Settings.Secure.putInt(contentResolver, "screensaver_enabled", 1)
     }
 
     private fun readDreamSetting(key: String): String? = if (key == Settings.System.SCREEN_OFF_TIMEOUT)
